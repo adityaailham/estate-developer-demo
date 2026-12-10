@@ -1,32 +1,38 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { ArrowRightLeft, Plus, Search, Filter, AlertCircle, CheckCircle2, Loader2, X, RefreshCw, Trash2, Calendar, Printer } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { ArrowRightLeft, Plus, Filter, AlertCircle, CheckCircle2, Loader2, X, RefreshCw, Trash2, Calendar, Printer } from 'lucide-react';
 import Pagination from '@/components/Pagination';
 import SearchableSelect from '@/components/SearchableSelect';
 import { useToast } from '@/components/ToastContext';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
+import { useDemoStore } from '@/lib/use-demo-store';
+import {
+  getMutationsEnriched,
+  getMaterialsWithStock,
+  getHousesWithTotals,
+  getHouseMaterials,
+  recordMutation,
+  deleteMutation,
+  canAdd,
+  canDeleteRow,
+} from '@/lib/demo-store';
 
 export default function MutationsPage() {
   const { showToast } = useToast();
-  const [mutations, setMutations] = useState([]);
-  const [materials, setMaterials] = useState([]);
-  const [houses, setHouses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
   const [filterMaterial, setFilterMaterial] = useState('');
   const [filterStartDate, setFilterStartDate] = useState('');
   const [filterEndDate, setFilterEndDate] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
-  const [isMounted, setIsMounted] = useState(false);
+  const [printedAt, setPrintedAt] = useState('');
 
-  // Filter specific to house mutations
-  const [houseStock, setHouseStock] = useState([]);
-  const [loadingStock, setLoadingStock] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const handlePrint = () => {
+    setPrintedAt(new Date().toLocaleString('id-ID'));
+    // Beri waktu render sebelum dialog print dibuka agar header tercetak.
+    setTimeout(() => window.print(), 0);
+  };
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -43,103 +49,70 @@ export default function MutationsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      let url = '/api/mutations';
-      if (filterMaterial) url += `?material_id=${filterMaterial}`;
-      const [mutRes, matRes, houRes] = await Promise.all([
-        fetch(url),
-        fetch('/api/materials'),
-        fetch('/api/houses')
-      ]);
-      const [mutJson, matJson, houJson] = await Promise.all([
-        mutRes.json(), matRes.json(), houRes.json()
-      ]);
+  // Locked Feature Modal State
+  const [locked, setLocked] = useState(null);
 
-      if (mutJson.success) setMutations(mutJson.data);
-      if (matJson.success) {
-        setMaterials(matJson.data);
-        if (matJson.data.length > 0) {
-          setFormItems(prev => prev[0].material_id ? prev : [{ ...prev[0], material_id: matJson.data[0].id }]);
-        }
+  const materials = state ? getMaterialsWithStock(state) : [];
+  const houses = state ? getHousesWithTotals(state) : [];
+  const mutations = state ? getMutationsEnriched(state, { materialId: filterMaterial || null }) : [];
+  const canAddMutation = state ? canAdd(state, 'mutations') : false;
+
+  // Stok unit asal untuk validasi mutasi keluar/retur/pindah (dihitung dari store).
+  const isOutward = formData.type === 'Retur-Gudang' || formData.type === 'Pindah-Rumah';
+  const houseStock = (state && isOutward && formData.source_house_id)
+    ? getHouseMaterials(state, formData.source_house_id)
+    : [];
+
+  // Parameter URL dari halaman lain (?action=new / ?action=out&house_id=..&type=..).
+  // Inisialisasi satu kali setelah store siap: membaca query URL hanya bisa
+  // dilakukan setelah mount (server tidak punya window/location), jadi tidak
+  // bisa diturunkan saat render tanpa hydration mismatch.
+  const urlInitRef = useRef(false);
+  useEffect(() => {
+    if (loading || !state || urlInitRef.current) return;
+    urlInitRef.current = true;
+    if (typeof window !== 'undefined' && window.location.search) {
+      const params = new URLSearchParams(window.location.search);
+      const actionOut = params.get('action') === 'out';
+      const urlHouseId = params.get('house_id');
+      const urlTargetType = params.get('type');
+      const shouldOpenModal = params.get('action') === 'new' || actionOut;
+      if (urlHouseId || urlTargetType || shouldOpenModal) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setFormData((prev) => ({
+          ...prev,
+          destination_house_id: urlHouseId ? Number(urlHouseId) : (prev.destination_house_id || (houses.length > 0 ? houses[0].id : '')),
+          source_house_id: actionOut && urlHouseId ? Number(urlHouseId) : (prev.source_house_id || (houses.length > 0 ? houses[0].id : '')),
+          type: urlTargetType || (actionOut ? 'Retur-Gudang' : prev.type),
+        }));
+        if (shouldOpenModal) setShowModal(true);
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
-      if (houJson.success) {
-        setHouses(houJson.data);
-        if (houJson.data.length > 0) {
-          let urlTargetDest = null;
-          let urlTargetType = null;
-          let shouldOpenModal = false;
-          let actionOut = false;
-          let urlHouseId = null;
-          
-          if (typeof window !== 'undefined' && window.location.search) {
-            const params = new URLSearchParams(window.location.search);
-            actionOut = params.get('action') === 'out';
-            urlHouseId = params.get('house_id');
-            if (urlHouseId) urlTargetDest = Number(urlHouseId);
-            if (params.get('type')) urlTargetType = params.get('type');
-            
-            if (params.get('action') === 'new') shouldOpenModal = true;
-            if (actionOut) {
-              shouldOpenModal = true;
-              urlTargetType = params.get('type') || 'Retur-Gudang';
-            }
-            
-            // clear the url without refreshing so it doesn't trigger again
-            window.history.replaceState({}, document.title, window.location.pathname);
-          }
-          
-          setFormData(prev => ({ 
-            ...prev, 
-            destination_house_id: urlTargetDest || prev.destination_house_id || houJson.data[0].id,
-            source_house_id: actionOut && urlHouseId ? Number(urlHouseId) : (prev.source_house_id || houJson.data[0].id),
-            type: urlTargetType || prev.type || 'Keluar-Rumah'
-          }));
-          
-          if (shouldOpenModal) {
-            setShowModal(true);
-          }
-        }
-      }
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi saat memuat riwayat mutasi');
-    } finally {
-      setLoading(false);
     }
+  }, [loading, state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Default material baris pertama saat data siap (satu kali).
+  const defaultItemRef = useRef(false);
+  useEffect(() => {
+    if (loading || !state || defaultItemRef.current) return;
+    if (materials.length > 0) {
+      defaultItemRef.current = true;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFormItems((prev) => prev[0].material_id ? prev : [{ ...prev[0], material_id: materials[0].id }]);
+    }
+  }, [loading, state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openAddModal = () => {
+    if (!canAddMutation) {
+      setLocked({
+        featureTitle: 'Catat Mutasi Lapangan',
+        description: 'Batas catat mutasi di demo ini adalah 5 per sesi. Tutup browser untuk kembali ke data awal, atau minta akses penuh untuk memakai aplikasi aslinya.',
+      });
+      return;
+    }
+    setModalError(null);
+    setShowModal(true);
   };
-
-  useEffect(() => {
-    fetchData();
-  }, [filterMaterial]);
-
-  useEffect(() => {
-    const isOutward = formData.type === 'Retur-Gudang' || formData.type === 'Pindah-Rumah';
-    if (isOutward && formData.source_house_id) {
-      const fetchStock = async () => {
-        setLoadingStock(true);
-        try {
-          const res = await fetch(`/api/houses/${formData.source_house_id}/materials`);
-          const json = await res.json();
-          if (json.success && json.data) {
-            const stockData = json.data.site_stock || [];
-            setHouseStock(stockData);
-            const available = stockData.filter(s => Number(s.stock_quantity) > 0);
-            if (available.length > 0) {
-               setFormItems(prev => prev[0].material_id ? prev : [{ ...prev[0], material_id: available[0].material_id }]);
-            }
-          }
-        } catch (e) {
-          console.error(e);
-        } finally {
-          setLoadingStock(false);
-        }
-      };
-      fetchStock();
-    } else {
-      setHouseStock([]);
-    }
-  }, [formData.source_house_id, formData.type]);
 
   const handleAddItem = () => {
     const firstMat = materials.length > 0 ? materials[0].id : '';
@@ -158,7 +131,7 @@ export default function MutationsPage() {
     setFormItems(updated);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!formData.type || !formData.mutation_date) {
       setModalError('Tipe Mutasi dan Tanggal wajib diisi');
@@ -170,78 +143,74 @@ export default function MutationsPage() {
       return;
     }
 
-    try {
-      setSubmitting(true);
-      setModalError(null);
+    setSubmitting(true);
+    setModalError(null);
 
-      const payload = { ...formData, items: formItems.map(i => {
+    const payload = {
+      type: formData.type,
+      mutation_date: formData.mutation_date,
+      source_house_id: formData.source_house_id ? Number(formData.source_house_id) : '',
+      destination_house_id: formData.destination_house_id ? Number(formData.destination_house_id) : '',
+      items: formItems.map(i => {
         if (formData.type === 'Opname-Penyesuaian') {
-          return { ...i, difference: Number(i.difference), quantity: Math.abs(Number(i.difference)) };
+          return { ...i, material_id: Number(i.material_id), difference: Number(i.difference), quantity: Math.abs(Number(i.difference)) };
         }
-        return { ...i, quantity: Number(i.quantity) };
-      })};
-      
-      const isOutward = formData.type === 'Retur-Gudang' || formData.type === 'Pindah-Rumah';
-      if (isOutward) {
-         for (const item of payload.items) {
-           const selectedStock = houseStock.find(s => String(s.material_id) === String(item.material_id));
-           if (!selectedStock || item.quantity > Number(selectedStock.stock_quantity)) {
-              setModalError(`Kuantitas mutasi melebihi stok siap pakai untuk salah satu material.`);
-              setSubmitting(false);
-              return;
-           }
-         }
-      }
+        return { ...i, material_id: Number(i.material_id), quantity: Number(i.quantity) };
+      })
+    };
 
-      const res = await fetch('/api/mutations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowModal(false);
-        setFormData({
-          type: 'Keluar-Rumah',
-          source_house_id: houses.length > 0 ? houses[0].id : '',
-          destination_house_id: houses.length > 0 ? houses[0].id : '',
-          mutation_date: new Date().toISOString().split('T')[0]
-        });
-        setFormItems([{ material_id: materials.length > 0 ? materials[0].id : '', quantity: '', difference: '' }]);
-        showToast('Mutasi berhasil disimpan', 'success');
-        fetchData();
-      } else {
-        showToast(json.error || 'Gagal memproses mutasi material', 'error');
+    // Validasi stok siap pakai di sisi klien (store juga memvalidasi ulang).
+    if (isOutward) {
+      for (const item of payload.items) {
+        const selectedStock = houseStock.find(s => String(s.material_id) === String(item.material_id));
+        if (!selectedStock || item.quantity > Number(selectedStock.stock_quantity)) {
+          setModalError('Kuantitas mutasi melebihi stok siap pakai untuk salah satu material.');
+          setSubmitting(false);
+          return;
+        }
       }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi saat memproses mutasi', 'error');
-    } finally {
-      setSubmitting(false);
+    }
+
+    const err = update((s) => recordMutation(s, payload));
+    setSubmitting(false);
+    if (err) {
+      setModalError(err);
+      showToast(err, 'error');
+    } else {
+      setShowModal(false);
+      setFormData({
+        type: 'Keluar-Rumah',
+        source_house_id: houses.length > 0 ? houses[0].id : '',
+        destination_house_id: houses.length > 0 ? houses[0].id : '',
+        mutation_date: new Date().toISOString().split('T')[0]
+      });
+      setFormItems([{ material_id: materials.length > 0 ? materials[0].id : '', quantity: '', difference: '' }]);
+      showToast('Mutasi berhasil disimpan', 'success');
     }
   };
 
   const confirmDelete = (mut) => {
+    if (!canDeleteRow(mut)) {
+      setLocked({
+        featureTitle: 'Batalkan Mutasi',
+        description: `Mutasi "${mut.material_name}" adalah data awal demo dan tidak bisa dibatalkan. Anda hanya bisa membatalkan mutasi yang Anda catat sendiri di sesi ini.`,
+      });
+      return;
+    }
     setDeleteConfirm({ show: true, mut, loading: false });
   };
 
-  const executeDeleteMutation = async () => {
+  const executeDeleteMutation = () => {
     const mut = deleteConfirm.mut;
     if (!mut) return;
-    try {
-      setDeleteConfirm(prev => ({ ...prev, loading: true }));
-      const res = await fetch(`/api/mutations/${mut.id}`, { method: 'DELETE' });
-      const json = await res.json();
-      if (json.success) {
-        showToast('Mutasi berhasil dibatalkan dan stok disesuaikan', 'success');
-        setDeleteConfirm({ show: false, mut: null, loading: false });
-        fetchData();
-      } else {
-        showToast('Gagal membatalkan: ' + (json.error || 'Terjadi kesalahan'), 'error');
-        setDeleteConfirm(prev => ({ ...prev, loading: false }));
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi saat membatalkan mutasi', 'error');
+    setDeleteConfirm(prev => ({ ...prev, loading: true }));
+    const err = update((s) => deleteMutation(s, mut.id));
+    if (err) {
+      showToast('Gagal membatalkan: ' + err, 'error');
       setDeleteConfirm(prev => ({ ...prev, loading: false }));
+    } else {
+      showToast('Mutasi berhasil dibatalkan (stok tidak dikembalikan di demo ini)', 'success');
+      setDeleteConfirm({ show: false, mut: null, loading: false });
     }
   };
 
@@ -266,10 +235,6 @@ export default function MutationsPage() {
     const matchEnd = filterEndDate ? mutDate <= filterEndDate : true;
     return matchStart && matchEnd;
   });
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filterMaterial, filterStartDate, filterEndDate]);
 
   const paginatedMutations = filteredMutations.slice(
     (currentPage - 1) * itemsPerPage,
@@ -303,9 +268,9 @@ export default function MutationsPage() {
           <div className="text-right">
             <h2 className="text-lg font-bold text-slate-800">LAPORAN MUTASI MATERIAL LAPANGAN</h2>
             <p className="text-xs text-slate-600">
-              Periode: {isMounted && filterStartDate ? new Date(filterStartDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : (filterStartDate || 'Awal')} s/d {isMounted && filterEndDate ? new Date(filterEndDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : (filterEndDate || 'Sekarang')}
+              Periode: {filterStartDate ? new Date(filterStartDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Awal'} s/d {filterEndDate ? new Date(filterEndDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Sekarang'}
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5">Dicetak pada: {isMounted ? new Date().toLocaleString('id-ID') : ''}</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">Dicetak pada: {printedAt}</p>
           </div>
         </div>
       </div>
@@ -323,14 +288,14 @@ export default function MutationsPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => window.print()}
+            onClick={handlePrint}
             className="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-2 transition-all active:scale-95"
           >
             <Printer className="w-4 h-4 text-emerald-400" />
             <span>Cetak Laporan PDF</span>
           </button>
           <button
-            onClick={() => { setModalError(null); setShowModal(true); }}
+            onClick={openAddModal}
             className="px-4 py-2.5 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
           >
             <Plus className="w-4 h-4" />
@@ -346,7 +311,7 @@ export default function MutationsPage() {
             <Filter className="w-4 h-4 text-slate-500 shrink-0" />
             <select
               value={filterMaterial}
-              onChange={(e) => setFilterMaterial(e.target.value)}
+              onChange={(e) => { setFilterMaterial(e.target.value); setCurrentPage(1); }}
               className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-56"
             >
               <option value="">Semua Material ({materials.length})</option>
@@ -362,14 +327,14 @@ export default function MutationsPage() {
             <input
               type="date"
               value={filterStartDate}
-              onChange={(e) => setFilterStartDate(e.target.value)}
+              onChange={(e) => { setFilterStartDate(e.target.value); setCurrentPage(1); }}
               className="text-xs font-bold text-slate-800 bg-transparent focus:outline-none"
             />
             <span className="text-[11px] font-bold text-slate-500 uppercase ml-1">s/d:</span>
             <input
               type="date"
               value={filterEndDate}
-              onChange={(e) => setFilterEndDate(e.target.value)}
+              onChange={(e) => { setFilterEndDate(e.target.value); setCurrentPage(1); }}
               className="text-xs font-bold text-slate-800 bg-transparent focus:outline-none"
             />
           </div>
@@ -390,7 +355,7 @@ export default function MutationsPage() {
           </div>
         </div>
 
-        <button onClick={fetchData} className="p-2 bg-white rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center gap-1.5 shrink-0 self-end lg:self-auto">
+        <button onClick={() => showToast('Data demo sudah terbaru', 'success')} className="p-2 bg-white rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center gap-1.5 shrink-0 self-end lg:self-auto">
           <RefreshCw className="w-3.5 h-3.5" />
           <span>Refresh Log</span>
         </button>
@@ -450,7 +415,7 @@ export default function MutationsPage() {
                       return (
                         <tr key={mut.id} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-3.5 px-6 font-medium text-slate-600 text-xs whitespace-nowrap">
-                            {isMounted ? new Date(mut.mutation_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : getLocalDateString(mut.mutation_date)}
+                            {new Date(mut.mutation_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
                           </td>
                           <td className="py-3.5 px-6 whitespace-nowrap">
                             <span className={`px-2.5 py-1 rounded-lg text-xs ${badgeStyle}`}>
@@ -476,7 +441,7 @@ export default function MutationsPage() {
                             <button
                               onClick={() => confirmDelete(mut)}
                               className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition"
-                              title="Batalkan Mutasi & Rollback Stok"
+                              title="Batalkan Mutasi"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -538,7 +503,7 @@ export default function MutationsPage() {
               <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
                 <span>
-                  <strong>Otomatisasi FIFO Aktif:</strong> Sistem akan memotong stok dari nota pembelian terlama yang tersedia dan menetapkan harga biayanya secara presisi ke unit rumah.
+                  <strong>Catatan demo:</strong> harga mutasi memakai harga acuan material, bukan perhitungan FIFO per lot pembelian seperti di aplikasi asli.
                 </span>
               </div>
 
@@ -562,7 +527,7 @@ export default function MutationsPage() {
                     type="date"
                     value={formData.mutation_date}
                     onChange={(e) => setFormData({ ...formData, mutation_date: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold focus:ring-2 focus:ring-blue-500"
                     required
                   />
                 </div>
@@ -572,7 +537,7 @@ export default function MutationsPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-bold text-slate-700 uppercase">
-                    Daftar Material {loadingStock && <span className="text-blue-500 font-normal normal-case">(Memuat stok...)</span>}
+                    Daftar Material
                     <span className="text-red-500"> *</span>
                   </label>
                   <button type="button" onClick={handleAddItem} className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-xs font-bold transition flex items-center gap-1">
@@ -587,19 +552,19 @@ export default function MutationsPage() {
                         <SearchableSelect
                           value={item.material_id}
                           onChange={(val) => handleItemChange(idx, 'material_id', val)}
-                          options={(formData.type === 'Retur-Gudang' || formData.type === 'Pindah-Rumah') ? 
+                          options={(formData.type === 'Retur-Gudang' || formData.type === 'Pindah-Rumah') ?
                             houseStock.filter(m => Number(m.stock_quantity) > 0).map(m => ({
                               value: m.material_id,
-                              label: `${m.name} (${m.code})`,
+                              label: `${m.material_name} (${m.material_code})`,
                               sublabel: `Satuan: ${m.unit} | Stok Siap Pakai: ${Number(m.stock_quantity).toLocaleString('id-ID')}`
                             }))
                             : materials.map(m => ({
                               value: m.id,
                               label: `${m.name} (${m.code})`,
-                              sublabel: `Satuan: ${m.unit} | Stok Gudang: ${Number(m.stock_quantity).toLocaleString('id-ID')}`
+                              sublabel: `Satuan: ${m.unit} | Stok Gudang: ${Number(m.current_stock).toLocaleString('id-ID')}`
                             }))
                           }
-                          placeholder={loadingStock ? "Memuat..." : "-- Ketik / Pilih Material --"}
+                          placeholder="-- Ketik / Pilih Material --"
                           required
                         />
                       </div>
@@ -749,10 +714,10 @@ export default function MutationsPage() {
               <h3 className="font-bold text-slate-900 text-lg mb-2">Batalkan Mutasi?</h3>
               <p className="text-sm text-slate-500 mb-6">
                 Apakah Anda yakin ingin membatalkan transaksi mutasi <strong>{deleteConfirm.mut.material_name}</strong> sejumlah <strong>{deleteConfirm.mut.quantity} {deleteConfirm.mut.unit}</strong>?
-                <br/><br/>
-                Stok material akan dikembalikan/disesuaikan secara otomatis.
+                <br /><br />
+                Di demo ini, stok material <strong>tidak</strong> dikembalikan/disesuaikan secara otomatis.
               </p>
-              
+
               <div className="flex justify-center gap-3 w-full">
                 <button
                   onClick={() => setDeleteConfirm({ show: false, mut: null, loading: false })}
@@ -773,6 +738,15 @@ export default function MutationsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Locked Feature Modal */}
+      {locked && (
+        <LockedFeatureModal
+          featureTitle={locked.featureTitle}
+          description={locked.description}
+          onClose={() => setLocked(null)}
+        />
       )}
     </div>
   );

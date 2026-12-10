@@ -1,29 +1,37 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Plus, Search, Filter, AlertCircle, ShoppingCart, Loader2, RefreshCw, Trash2, Calendar, FileText, Settings, Store, X, Printer, Building, Truck, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Plus, Filter, AlertCircle, ShoppingCart, Loader2, RefreshCw, Trash2, Calendar, X, Printer } from 'lucide-react';
 import Pagination from '@/components/Pagination';
 import SearchableSelect from '@/components/SearchableSelect';
 import { useToast } from '@/components/ToastContext';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
+import { useDemoStore } from '@/lib/use-demo-store';
+import {
+  getPurchasesWithDetails,
+  getMaterialsWithStock,
+  getHousesWithTotals,
+  recordPurchase,
+  deletePurchase,
+  canAdd,
+  canDeleteRow,
+} from '@/lib/demo-store';
 
 export default function PurchasesPage() {
   const { showToast } = useToast();
-  const [purchases, setPurchases] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
-  const [materials, setMaterials] = useState([]);
-  const [houses, setHouses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
   const [filterSupplier, setFilterSupplier] = useState('');
   const [filterStartDate, setFilterStartDate] = useState('');
   const [filterEndDate, setFilterEndDate] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
-  const [isMounted, setIsMounted] = useState(false);
+  const [printedAt, setPrintedAt] = useState('');
 
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const handlePrint = () => {
+    setPrintedAt(new Date().toLocaleString('id-ID'));
+    // Beri waktu render sebelum dialog print dibuka agar header tercetak.
+    setTimeout(() => window.print(), 0);
+  };
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -35,6 +43,9 @@ export default function PurchasesPage() {
   const [purchaseToDelete, setPurchaseToDelete] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Locked Feature Modal State
+  const [locked, setLocked] = useState(null);
+
   const [formHeader, setFormHeader] = useState({
     supplier_id: '',
     invoice_number: '',
@@ -45,81 +56,66 @@ export default function PurchasesPage() {
     { material_id: '', quantity: '', price_unit: '', destination_type: 'Gudang', house_id: '' }
   ]);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [purRes, supRes, matRes, houRes] = await Promise.all([
-        fetch('/api/purchases'),
-        fetch('/api/suppliers'),
-        fetch('/api/materials'),
-        fetch('/api/houses')
-      ]);
-      const [purJson, supJson, matJson, houJson] = await Promise.all([
-        purRes.json(), supRes.json(), matRes.json(), houRes.json()
-      ]);
+  const suppliers = state ? state.suppliers : [];
+  const materials = state ? getMaterialsWithStock(state) : [];
+  const houses = state ? getHousesWithTotals(state) : [];
+  const purchases = state ? getPurchasesWithDetails(state) : [];
+  const canAddPurchase = state ? canAdd(state, 'purchases') : false;
 
-      if (purJson.success) setPurchases(purJson.data);
-      if (supJson.success) {
-        setSuppliers(supJson.data);
-        if (supJson.data.length > 0) setFormHeader(prev => ({ ...prev, supplier_id: supJson.data[0].id }));
-      }
-      if (matJson.success) {
-        setMaterials(matJson.data);
-        let defaultMatId = matJson.data.length > 0 ? matJson.data[0].id : '';
-        let defaultPrice = matJson.data.length > 0 ? matJson.data[0].default_price : 0;
-        
-        if (typeof window !== 'undefined') {
-           const params = new URLSearchParams(window.location.search);
-           const paramMatId = params.get('mat_id');
-           if (paramMatId) {
-              const selectedMat = matJson.data.find(m => String(m.id) === paramMatId);
-              if (selectedMat) {
-                 defaultMatId = selectedMat.id;
-                 defaultPrice = selectedMat.default_price;
-                 setShowModal(true);
-                 // Clear URL parameter so it doesn't trigger again on subsequent fetches
-                 window.history.replaceState({}, document.title, window.location.pathname);
-
-                 setFormItems([{
-                   material_id: defaultMatId,
-                   quantity: 1,
-                   price_unit: defaultPrice || 0,
-                   destination_type: 'Gudang',
-                   house_id: houJson.success && houJson.data.length > 0 ? houJson.data[0].id : ''
-                 }]);
-                 
-                 // Skip the default setting below
-                 defaultMatId = null;
-              }
-           }
-        }
-
-        if (defaultMatId) {
-          setFormItems(prev => {
-            if (prev.length === 1 && prev[0].material_id === '') {
-              return [{
-                material_id: defaultMatId,
-                quantity: 1,
-                price_unit: defaultPrice || 0,
-                destination_type: 'Gudang',
-                house_id: houJson.success && houJson.data.length > 0 ? houJson.data[0].id : ''
-              }];
-            }
-            return prev;
-          });
-        }
-      }
-      if (houJson.success) setHouses(houJson.data);
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi saat memuat data pembelian');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Default supplier + item pertama, dan ?mat_id= dari halaman material.
+  // Inisialisasi satu kali setelah store siap (lihat komentar di bawah).
+  const initDoneRef = useRef(false);
   useEffect(() => {
-    fetchData();
-  }, []);
+    if (loading || !state || initDoneRef.current) return;
+    initDoneRef.current = true;
+    // setState satu kali setelah mount: membaca query URL dan store hanya
+    // bisa dilakukan setelah mount (server tidak punya window/location),
+    // jadi tidak bisa diturunkan saat render tanpa hydration mismatch.
+    if (suppliers.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFormHeader((prev) => ({ ...prev, supplier_id: prev.supplier_id || suppliers[0].id }));
+    }
+    if (materials.length > 0) {
+      const firstMat = materials[0];
+      const firstHouse = houses.length > 0 ? houses[0] : null;
+      let defaultMatId = firstMat.id;
+      let defaultPrice = firstMat.default_price || 0;
+      let openModal = false;
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const paramMatId = params.get('mat_id');
+        if (paramMatId) {
+          const selectedMat = materials.find((m) => String(m.id) === paramMatId);
+          if (selectedMat) {
+            defaultMatId = selectedMat.id;
+            defaultPrice = selectedMat.default_price || 0;
+            openModal = true;
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+        }
+      }
+      setFormItems([{
+        material_id: defaultMatId,
+        quantity: 1,
+        price_unit: defaultPrice,
+        destination_type: 'Gudang',
+        house_id: firstHouse ? firstHouse.id : ''
+      }]);
+      if (openModal) setShowModal(true);
+    }
+  }, [loading, state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openAddModal = () => {
+    if (!canAddPurchase) {
+      setLocked({
+        featureTitle: 'Catat Nota Beli',
+        description: 'Batas tambah nota pembelian di demo ini adalah 3 per sesi. Tutup browser untuk kembali ke data awal, atau minta akses penuh untuk memakai aplikasi aslinya.',
+      });
+      return;
+    }
+    setModalError(null);
+    setShowModal(true);
+  };
 
   const handleAddItem = () => {
     const firstMat = materials.length > 0 ? materials[0] : null;
@@ -151,70 +147,63 @@ export default function PurchasesPage() {
     setFormItems(updated);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!formHeader.supplier_id || !formHeader.invoice_number.trim() || !formHeader.purchase_date) {
       setModalError('Supplier, Nomor Nota, dan Tanggal Beli wajib diisi');
       return;
     }
-
-    try {
-      setSubmitting(true);
-      setModalError(null);
-      const payload = {
-        ...formHeader,
-        items: formItems.map(item => ({
-          ...item,
-          quantity: Number(item.quantity),
-          price_unit: Number(item.price_unit)
-        }))
-      };
-
-      const res = await fetch('/api/purchases', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowModal(false);
-        showToast('Nota pembelian berhasil disimpan', 'success');
-        setFormHeader({ supplier_id: suppliers.length > 0 ? suppliers[0].id : '', invoice_number: '', purchase_date: new Date().toISOString().split('T')[0] });
-        fetchData();
-      } else {
-        showToast(json.error || 'Gagal menyimpan transaksi pembelian', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi saat memproses pembelian', 'error');
-    } finally {
-      setSubmitting(false);
+    setSubmitting(true);
+    setModalError(null);
+    const payload = {
+      supplier_id: Number(formHeader.supplier_id),
+      invoice_number: formHeader.invoice_number,
+      purchase_date: formHeader.purchase_date,
+      items: formItems.map(item => ({
+        material_id: Number(item.material_id),
+        quantity: Number(item.quantity),
+        price_unit: Number(item.price_unit),
+        destination_type: item.destination_type,
+        house_id: item.house_id ? Number(item.house_id) : ''
+      }))
+    };
+    const err = update((s) => recordPurchase(s, payload));
+    setSubmitting(false);
+    if (err) {
+      setModalError(err);
+      showToast(err, 'error');
+    } else {
+      setShowModal(false);
+      showToast('Nota pembelian berhasil disimpan', 'success');
+      setFormHeader({ supplier_id: suppliers.length > 0 ? suppliers[0].id : '', invoice_number: '', purchase_date: new Date().toISOString().split('T')[0] });
+      setFormItems([{ material_id: materials.length > 0 ? materials[0].id : '', quantity: 1, price_unit: materials.length > 0 ? materials[0].default_price : 0, destination_type: 'Gudang', house_id: houses.length > 0 ? houses[0].id : '' }]);
     }
   };
 
   const confirmDeletePurchase = (purchase) => {
+    if (!canDeleteRow(purchase)) {
+      setLocked({
+        featureTitle: 'Batalkan Nota Pembelian',
+        description: `Nota "${purchase.invoice_number}" adalah data awal demo dan tidak bisa dibatalkan. Anda hanya bisa membatalkan nota yang Anda tambahkan sendiri di sesi ini.`,
+      });
+      return;
+    }
     setPurchaseToDelete(purchase);
     setShowDeleteModal(true);
   };
 
-  const executeDeletePurchase = async () => {
+  const executeDeletePurchase = () => {
     if (!purchaseToDelete) return;
     setIsDeleting(true);
-    try {
-      const res = await fetch(`/api/purchases/${purchaseToDelete.id}`, { method: 'DELETE' });
-      const json = await res.json();
-      if (json.success) {
-        showToast('Nota pembelian berhasil dibatalkan & stok disesuaikan', 'success');
-        fetchData();
-        setShowDeleteModal(false);
-      } else {
-        showToast('Gagal menghapus nota: ' + (json.error || 'Terjadi kesalahan'), 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi saat menghapus nota', 'error');
-    } finally {
-      setIsDeleting(false);
-      setPurchaseToDelete(null);
+    const err = update((s) => deletePurchase(s, purchaseToDelete.id));
+    setIsDeleting(false);
+    if (err) {
+      showToast('Gagal menghapus nota: ' + err, 'error');
+    } else {
+      showToast('Nota pembelian berhasil dibatalkan (stok tidak dikembalikan di demo ini)', 'success');
+      setShowDeleteModal(false);
     }
+    setPurchaseToDelete(null);
   };
 
   const formatRupiah = (number) => {
@@ -241,10 +230,6 @@ export default function PurchasesPage() {
     const matchEnd = filterEndDate ? pDate <= filterEndDate : true;
     return matchSupplier && matchStart && matchEnd;
   });
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filterSupplier, filterStartDate, filterEndDate]);
 
   const paginatedPurchases = filteredPurchases.slice(
     (currentPage - 1) * itemsPerPage,
@@ -278,9 +263,9 @@ export default function PurchasesPage() {
           <div className="text-right">
             <h2 className="text-lg font-bold text-slate-800">LAPORAN NOTA PEMBELIAN MATERIAL</h2>
             <p className="text-xs text-slate-600">
-              Periode: {isMounted && filterStartDate ? new Date(filterStartDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : (filterStartDate || 'Awal')} s/d {isMounted && filterEndDate ? new Date(filterEndDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : (filterEndDate || 'Sekarang')}
+              Periode: {filterStartDate ? new Date(filterStartDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Awal'} s/d {filterEndDate ? new Date(filterEndDate).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Sekarang'}
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5">Dicetak pada: {isMounted ? new Date().toLocaleString('id-ID') : ''}</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">Dicetak pada: {printedAt}</p>
           </div>
         </div>
       </div>
@@ -298,14 +283,14 @@ export default function PurchasesPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => window.print()}
+            onClick={handlePrint}
             className="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow-md flex items-center gap-2 transition-all active:scale-95"
           >
             <Printer className="w-4 h-4 text-emerald-400" />
             <span>Cetak Laporan PDF</span>
           </button>
           <button
-            onClick={() => { setModalError(null); setShowModal(true); }}
+            onClick={openAddModal}
             className="px-4 py-2.5 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
           >
             <Plus className="w-4 h-4" />
@@ -321,7 +306,7 @@ export default function PurchasesPage() {
             <Filter className="w-4 h-4 text-slate-500 shrink-0" />
             <select
               value={filterSupplier}
-              onChange={(e) => setFilterSupplier(e.target.value)}
+              onChange={(e) => { setFilterSupplier(e.target.value); setCurrentPage(1); }}
               className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-56"
             >
               <option value="">Semua Supplier ({suppliers.length})</option>
@@ -337,14 +322,14 @@ export default function PurchasesPage() {
             <input
               type="date"
               value={filterStartDate}
-              onChange={(e) => setFilterStartDate(e.target.value)}
+              onChange={(e) => { setFilterStartDate(e.target.value); setCurrentPage(1); }}
               className="text-xs font-bold text-slate-800 bg-transparent focus:outline-none"
             />
             <span className="text-[11px] font-bold text-slate-500 uppercase ml-1">s/d:</span>
             <input
               type="date"
               value={filterEndDate}
-              onChange={(e) => setFilterEndDate(e.target.value)}
+              onChange={(e) => { setFilterEndDate(e.target.value); setCurrentPage(1); }}
               className="text-xs font-bold text-slate-800 bg-transparent focus:outline-none"
             />
           </div>
@@ -365,7 +350,7 @@ export default function PurchasesPage() {
           </div>
         </div>
 
-        <button onClick={fetchData} className="p-2 bg-white rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center gap-1.5 shrink-0 self-end lg:self-auto">
+        <button onClick={() => showToast('Data demo sudah terbaru', 'success')} className="p-2 bg-white rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center gap-1.5 shrink-0 self-end lg:self-auto">
           <RefreshCw className="w-3.5 h-3.5" />
           <span>Refresh Log</span>
         </button>
@@ -397,7 +382,7 @@ export default function PurchasesPage() {
                     paginatedPurchases.map((p) => (
                       <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
                         <td className="py-4 px-6 font-medium text-slate-600 text-xs">
-                          {isMounted ? new Date(p.purchase_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : getLocalDateString(p.purchase_date)}
+                          {new Date(p.purchase_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
                         </td>
                         <td className="py-4 px-6 font-bold text-slate-900 font-mono text-xs">
                           {p.invoice_number}
@@ -426,7 +411,7 @@ export default function PurchasesPage() {
                           <button
                             onClick={() => confirmDeletePurchase(p)}
                             className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition"
-                            title="Batalkan Nota & Rollback Stok"
+                            title="Batalkan Nota"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -494,7 +479,7 @@ export default function PurchasesPage() {
                     options={suppliers.map(s => ({
                       value: s.id,
                       label: s.name,
-                      sublabel: s.contact_person ? `CP: ${s.contact_person}` : ''
+                      sublabel: s.phone ? `Telp: ${s.phone}` : ''
                     }))}
                     placeholder="-- Ketik / Pilih Supplier --"
                     required
@@ -504,8 +489,8 @@ export default function PurchasesPage() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-bold text-slate-700 uppercase">No. Nota / Invoice <span className="text-red-500">*</span></label>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       onClick={() => {
                         const today = new Date();
                         const dateStr = today.toISOString().split('T')[0].replace(/-/g, '');
@@ -561,7 +546,7 @@ export default function PurchasesPage() {
                           options={materials.map(m => ({
                             value: m.id,
                             label: m.name,
-                            sublabel: `Satuan: ${m.unit} | Stok: ${Number(m.stock_quantity).toLocaleString('id-ID')}`
+                            sublabel: `Satuan: ${m.unit} | Stok: ${Number(m.current_stock).toLocaleString('id-ID')}`
                           }))}
                           placeholder="-- Pilih Material --"
                           required
@@ -664,11 +649,11 @@ export default function PurchasesPage() {
             <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
               <AlertCircle className="w-6 h-6" />
             </div>
-            
+
             <h3 className="text-lg font-black text-slate-900 text-center mb-2">Batalkan Nota Pembelian?</h3>
             <p className="text-sm text-slate-500 text-center mb-6">
-              Apakah Anda yakin ingin membatalkan Nota Pembelian <strong>{purchaseToDelete?.invoice_number}</strong>? <br/><br/>
-              <span className="text-red-500 font-bold">PENTING:</span> Tindakan ini akan memotong kembali stok material yang sudah masuk dari sistem.
+              Apakah Anda yakin ingin membatalkan Nota Pembelian <strong>{purchaseToDelete?.invoice_number}</strong>? <br /><br />
+              <span className="text-red-500 font-bold">PENTING:</span> Di demo ini, pembatalan hanya menghapus nota dari daftar — stok material yang sudah masuk <strong>tidak</strong> dikembalikan.
             </p>
 
             <div className="flex gap-3">
@@ -695,6 +680,15 @@ export default function PurchasesPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Locked Feature Modal */}
+      {locked && (
+        <LockedFeatureModal
+          featureTitle={locked.featureTitle}
+          description={locked.description}
+          onClose={() => setLocked(null)}
+        />
       )}
     </div>
   );

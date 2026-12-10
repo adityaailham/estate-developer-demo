@@ -1,93 +1,136 @@
-# Estate Developer Management System 🏗️
+# Estate Developer Management System — Live Demo 🏗️
 
-Sistem Manajemen Proyek Perumahan dan Kontrol Biaya Kontruksi (ERP Real Estate Lightweight) berbasis **Next.js** & **SQLite**. Dirancang khusus untuk mempermudah developer perumahan dalam mengontrol stok material lapangan, kontrak borongan tukang, analisis *Bottom-Up Costing*, serta melacak **Koefisien Material Aktual** secara presisi.
+Versi demo portfolio dari **Estate Developer / CCMS (Cost Control & Monitoring System)** — sistem manajemen proyek perumahan dan kontrol biaya konstruksi — yang bisa dicoba langsung di browser, **tanpa database, tanpa server, tanpa login**.
+
+Repo ini adalah versi demo dari `adityaailham/estate-developer`. Kode aplikasi aslinya tidak diubah; repo ini berdiri sendiri dengan data mock di frontend.
 
 ---
 
-## ✨ Fitur Utama
+## ✨ Yang Bisa Dicoba
 
-### 1. 📊 Cost Sheet & Analysis (Target vs Aktual)
-- Laporan real-time perbandingan antara target Anggaran (RAB) vs pengeluaran aktual (Material & Upah).
-- Indikator kesehatan keuangan unit (*Aman*, *Waspada*, *Overbudget*).
+### 1. 📊 Dashboard & Cost Sheet (Target vs Aktual)
+- Dashboard: total target RAB, aktual material, aktual upah, nilai stok gudang, status unit, mutasi terbaru, dan alert stok menipis.
+- Cost Sheet per unit: perbandingan RAB target vs pengeluaran aktual (material & upah), indikator kesehatan keuangan unit (*Aman*, *Waspada*, *Overbudget*), dan koefisien material aktual.
 
 ### 2. 🎯 Bottom-Up Costing & Export Template RAB
-- Mendukung pembangunan "Rumah Contoh" tanpa RAB awal.
-- Ekspor otomatis seluruh akumulasi biaya aktual menjadi **Template RAB Baku** sekali klik.
+- Unit baru otomatis mendapat RAB dari template tipe-nya.
+- Export RAB: seluruh akumulasi biaya aktual sebuah unit bisa disimpan menjadi Template RAB baru sekali klik (maks. 2 per sesi).
 
-### 3. 📐 Pelacakan Progres & Analisis Koefisien Material
-- Pencatatan pemakaian material harian yang terhubung langsung dengan volume progres lapangan (misal: 12m fondasi).
-- Kalkulasi otomatis **Koefisien Material Aktual** (sak/m, pcs/m, m3/m2) untuk mengukur efisiensi kerja & mencegah boros/hilang.
-- Riwayat log progres terperinci per tanggal beserta daftar materialnya.
+### 3. 📐 Pelacakan Progres & Koefisien Material
+- Pencatatan pemakaian material harian yang terhubung dengan volume progres lapangan (misal: 12 m fondasi).
+- Kalkulasi otomatis Koefisien Material Aktual (sak/m, pcs/m, m3/m2).
 
-### 4. 📦 Manajamen Mutasi & Stok Lapangan
-- Pelacakan stok material di gudang utama & lokasi unit proyek.
-- Fitur transaksi mutasi: Pembelian, Keluar ke Unit, Retur ke Gudang, dan Pindah antar Unit.
+### 4. 📦 Mutasi & Stok Lapangan
+- Stok material di gudang utama & lokasi unit proyek.
+- Transaksi mutasi: Pembelian, Keluar ke Unit, Retur ke Gudang, dan Pindah antar Unit.
 
-### 5. 👷 Manajemen Upah & Kontrak Borongan
-- Pencatatan kontrak borongan pekerja per tahapan pekerjaan.
-- Monitoring pembayaran upah & sisa kewajiban kontrak.
-
-### 6. 🚀 One-Click Startup (`start-app.bat`)
-- Cukup klik 2x file batch untuk menyalakan server dan membuka browser otomatis.
+### 5. 👷 Upah & Kontrak Borongan
+- Kontrak borongan pekerja per tahapan pekerjaan, monitoring pembayaran termin & sisa kewajiban kontrak.
 
 ---
 
-## 🛠️ Teknologi & Arsitektur
+## 🧪 Data Mock (Data Contoh)
 
-- **Framework**: Next.js (App Router, React 19)
-- **Styling**: Tailwind CSS & Lucide Icons
-- **Database**: SQLite (`better-sqlite3` & `estate.db`)
-- **State/Toast**: Dynamic Context & Custom Modal UI
+Semua data adalah data contoh yang dimuat dari `src/lib/demo-data.js` saat sesi baru dimulai:
+
+| Entitas | Jumlah |
+|---|---|
+| Proyek | 1 (Grand Aditia Residence, Tangerang Selatan) |
+| Unit rumah | 4 (Blok A1, A2, A3, B1) |
+| Material + stok gudang | 5 |
+| Supplier | 2 |
+| Kepala tukang | 2 |
+| Template RAB (+ item) | 2 (10 item) |
+| Pembelian (+ item) | 2 (3 item) |
+| Mutasi material | 5 |
+| Kontrak borongan (+ pembayaran termin) | 2 (3 pembayaran) |
+| Log pemakaian material | 6 |
+
+Contoh angka kunci: RAB target unit A1 Rp66.900.000, aktual material A1 Rp6.600.000, upah terbayar A1 Rp17.500.000.
 
 ---
 
-## 🚀 Panduan Instalasi & Jalankan Aplikasi
+## 🔒 Demo Terbatas (Model A)
 
-### 1. Prasyarat
-Pastikan komputer Anda sudah ter-install **Node.js** (versi 18+ / LTS). Unduh di [nodejs.org](https://nodejs.org).
+Pengunjung bisa mencoba alur utama, dengan batas per sesi (sesi = sampai tab/browser ditutup):
 
-### 2. Clone Repositori
+| Aksi | Batas |
+|---|---|
+| Tambah proyek | maks. 2 |
+| Tambah unit | maks. 3 |
+| Tambah material | maks. 3 |
+| Tambah nota pembelian | maks. 3 |
+| Catat mutasi | maks. 5 |
+| Tambah supplier / kepala tukang | maks. 2 (masing-masing) |
+| Buat kontrak borongan | maks. 2 |
+| Tambah template RAB | maks. 2 |
+| Export RAB dari aktual | maks. 2 |
+| Tambah pembayaran termin | tanpa batas (jumlah harus lebih dari 0) |
+
+- Edit status/progres unit, edit material, dan tambah pembayaran termin boleh untuk semua baris, termasuk data contoh.
+- Hapus hanya berlaku untuk data yang ditambahkan pengunjung sendiri. Data contoh yang tombolnya terkunci akan membuka modal penjelasan dengan tautan minta akses penuh ke pemilik demo (`hello.adityailham@gmail.com`).
+- Badge "Demo" tampil di sidebar dan di samping judul setiap halaman.
+
+---
+
+## 💾 Cara Data Disimpan
+
+- Data tersimpan di **sessionStorage browser** pengunjung (key `estate_demo_state_v1`).
+- Refresh halaman dalam satu sesi akan menyimpan perubahan. Menutup tab/browser mengembalikan semua data ke data contoh awal. **Tidak ada tombol Reset.**
+- Data bersifat per-browser: pengunjung 1 tidak memengaruhi pengunjung 2 di perangkat/browser berbeda.
+- Tidak ada data yang dikirim ke server — demo ini tidak punya backend.
+
+---
+
+## ⚠️ Penyederhanaan yang Disengaja (vs Aplikasi Asli)
+
+- **Harga mutasi memakai harga katalog material** (`default_price`), bukan harga FIFO per batch pembelian seperti di aplikasi asli.
+- **Hapus nota pembelian / mutasi tanpa rollback stok**: menghapus baris hanya menghapusnya dari daftar; stok yang sudah berubah tidak dikembalikan.
+- **Auto-return material tidak direplikasi**: saat unit diubah menjadi Selesai, sisa stok unit tidak otomatis dikembalikan ke gudang (di aplikasi asli ada); sebagai gantinya, tombol tambah mutasi dan catat pemakaian disembunyikan pada unit berstatus Selesai.
+- **Pembayaran termin tidak dibatasi sisa kontrak**, sama seperti API asli.
+
+---
+
+## 🛠️ Teknologi
+
+- **Framework**: Next.js 16 (App Router, React 19), JavaScript — tanpa TypeScript.
+- **Styling**: Tailwind CSS 4 & Lucide Icons, grafik Recharts.
+- **Data**: demo store di `src/lib/demo-store.js` (sessionStorage) + seed di `src/lib/demo-data.js`.
+- **Backend**: tidak ada. Database SQLite (`better-sqlite3`, `estate.db`) dan seluruh route API aplikasi asli sudah dihapus. Tidak ada file `.env` dan tidak ada secret apa pun.
+
+---
+
+## 🚀 Menjalankan Demo Secara Lokal
+
+Prasyarat: Node.js 18+ (LTS).
+
 ```bash
-git clone https://github.com/adityaailham/estate-developer.git
-cd estate-developer
-```
-
-### 3. Install Dependensi
-```bash
+git clone https://github.com/adityaailham/estate-developer-demo.git
+cd estate-developer-demo
 npm install
+npm run dev
 ```
 
-### 4. Jalankan Aplikasi
-Anda dapat memilih salah satu cara berikut:
+Lalu buka [http://localhost:3000](http://localhost:3000).
 
-- **Cara Otomatis (Rekomendasi)**:
-  Cukup **klik 2x file `start-app.bat`** di File Explorer. Server Next.js akan menyala dan browser akan terbuka otomatis di `http://localhost:3000`.
+Build produksi:
 
-- **Cara Manual via Terminal**:
-  ```bash
-  npm run dev
-  ```
-  Lalu buka [http://localhost:3000](http://localhost:3000) di browser Anda.
+```bash
+npm run build
+npm run start
+```
 
 ---
 
-## 🔄 Sinkronisasi Database (`estate.db`)
+## ☁️ Deploy Vercel
 
-Database SQLite berada di file `estate.db` dan di-track oleh Git. Untuk menyinkronkan data antar perangkat:
-
-- **Mengirim Data Terbaru (Komputer A)**:
-  ```bash
-  git add estate.db
-  git commit -m "update database terbaru"
-  git push
-  ```
-
-- **Menerima Data Terbaru (Komputer B)**:
-  ```bash
-  git pull
-  ```
+- Proyek baru di Vercel, framework preset **Next.js**.
+- Tanpa environment variable apa pun (tidak ada database, tidak ada secret).
+- Build command default: `npm run build`.
+- URL demo (nama proyek saat deploy): https://estate-developer-demo.vercel.app/
 
 ---
 
 ## 📝 Lisensi
-Internal Proprietary - All Rights Reserved.
+
+Demo portfolio — Internal Proprietary. Aplikasi asli (CCMS Estate Developer) adalah sistem internal; repo demo ini hanya untuk menunjukkan UI/UX.

@@ -1,15 +1,46 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { FileText, Plus, Trash2, Loader2, X, RefreshCw, Layers } from 'lucide-react';
+import React, { useState } from 'react';
+import { FileText, Plus, Trash2, Loader2, X, Layers, AlertCircle } from 'lucide-react';
 import { useToast } from '@/components/ToastContext';
+import { useDemoStore } from '@/lib/use-demo-store';
+import {
+  addTemplate,
+  updateTemplate,
+  deleteTemplate,
+  canAdd,
+  canDeleteRow,
+  canEditTemplate,
+  getTemplatesWithTotals,
+  getTemplateItems,
+} from '@/lib/demo-store';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
 
 export default function RabTemplatesPage() {
   const { showToast } = useToast();
-  const [templates, setTemplates] = useState([]);
-  const [materials, setMaterials] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
+
+  // Data dari demo store (meniru SELECT api/rab-templates: template +
+  // item + total anggaran material/upah).
+  const materials = state ? state.materials : [];
+  const templates = state
+    ? getTemplatesWithTotals(state).map((t) => {
+        const items = getTemplateItems(state, t.id);
+        const totalMaterialBudget = items
+          .filter((i) => i.item_type === 'Material')
+          .reduce((sum, i) => sum + Number(i.total_price), 0);
+        const totalLaborBudget = items
+          .filter((i) => i.item_type === 'Tenaga Kerja')
+          .reduce((sum, i) => sum + Number(i.total_price), 0);
+        return {
+          ...t,
+          items,
+          total_budget: t.total,
+          total_material_budget: totalMaterialBudget,
+          total_labor_budget: totalLaborBudget,
+        };
+      })
+    : [];
 
   const [showModal, setShowModal] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -32,44 +63,42 @@ export default function RabTemplatesPage() {
     }
   ]);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [temRes, matRes] = await Promise.all([
-        fetch('/api/rab-templates'),
-        fetch('/api/materials')
-      ]);
-      const [temJson, matJson] = await Promise.all([temRes.json(), matRes.json()]);
+  // Modal fitur terkunci (Model A)
+  const [lockedFeature, setLockedFeature] = useState(null);
 
-      if (temJson.success) setTemplates(temJson.data);
-      if (matJson.success) {
-        setMaterials(matJson.data);
-        if (matJson.data.length > 0) {
-          setFormPhases([{
-            phaseName: 'Umum',
-            work_volume: '',
-            work_unit: '',
-            items: [{
-              item_type: 'Material',
-              material_id: matJson.data[0].id,
-              name: matJson.data[0].name,
-              quantity: 10,
-              unit: matJson.data[0].unit || 'Sak',
-              estimated_price: matJson.data[0].default_price || 0
-            }]
-          }]);
-        }
-      }
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi saat memuat template RAB');
-    } finally {
-      setLoading(false);
-    }
+  const defaultFormPhases = () => {
+    const firstMat = materials.length > 0 ? materials[0] : null;
+    return [{
+      phaseName: 'Umum',
+      work_volume: '',
+      work_unit: '',
+      items: [{
+        item_type: 'Material',
+        material_id: firstMat ? firstMat.id : '',
+        name: firstMat ? firstMat.name : '',
+        quantity: 10,
+        unit: firstMat ? firstMat.unit : 'Sak',
+        estimated_price: firstMat ? firstMat.default_price : 0
+      }]
+    }];
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const openAddModal = () => {
+    if (!state || !canAdd(state, 'templates')) {
+      setLockedFeature({
+        title: 'Buat Template RAB',
+        description:
+          'Demo ini dibatasi maksimal 2 template baru per sesi (di luar template hasil Export RAB). Hubungi pemilik untuk akses penuh ke sistem Estate Developer (CCMS).',
+      });
+      return;
+    }
+    setIsEditMode(false);
+    setEditTemplateId(null);
+    setModalError(null);
+    setFormHeader({ house_type: 'Tipe 36', description: '' });
+    setFormPhases(defaultFormPhases());
+    setShowModal(true);
+  };
 
   const handleAddPhase = () => {
     setFormPhases([...formPhases, { phaseName: '', items: [] }]);
@@ -131,7 +160,7 @@ export default function RabTemplatesPage() {
     setFormPhases(updated);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!formHeader.house_type.trim()) {
       showToast('Tipe Rumah wajib diisi', 'error');
@@ -144,70 +173,72 @@ export default function RabTemplatesPage() {
       return;
     }
 
-    try {
-      setSubmitting(true);
-      let flatItems = [];
-      formPhases.forEach(p => {
-        const pName = p.phaseName.trim() || 'Umum';
-        if (p.items.length === 0) {
+    setSubmitting(true);
+    let flatItems = [];
+    formPhases.forEach(p => {
+      const pName = p.phaseName.trim() || 'Umum';
+      if (p.items.length === 0) {
+        flatItems.push({
+          item_type: 'Material',
+          material_id: null,
+          name: '[Tahapan Tanpa Material (Hanya Pencatat Volume)]',
+          unit: '-',
+          phase: pName,
+          work_volume: p.work_volume || null,
+          work_unit: p.work_unit || null,
+          quantity: 0,
+          estimated_price: 0
+        });
+      } else {
+        p.items.forEach(i => {
           flatItems.push({
-            item_type: 'Material',
-            material_id: null,
-            name: '[Tahapan Tanpa Material (Hanya Pencatat Volume)]',
-            unit: '-',
+            ...i,
             phase: pName,
             work_volume: p.work_volume || null,
             work_unit: p.work_unit || null,
-            quantity: 0,
-            estimated_price: 0
+            quantity: Number(i.quantity),
+            estimated_price: Number(i.estimated_price)
           });
-        } else {
-          p.items.forEach(i => {
-            flatItems.push({
-              ...i,
-              phase: pName,
-              work_volume: p.work_volume || null,
-              work_unit: p.work_unit || null,
-              quantity: Number(i.quantity),
-              estimated_price: Number(i.estimated_price)
-            });
-          });
-        }
-      });
-      const payload = {
-        ...formHeader,
-        items: flatItems
-      };
-
-      const url = isEditMode ? `/api/rab-templates/${editTemplateId}` : '/api/rab-templates';
-      const method = isEditMode ? 'PUT' : 'POST';
-
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowModal(false);
-        showToast('Template RAB berhasil disimpan', 'success');
-        setFormHeader({ house_type: 'Tipe 36', description: '' });
-        fetchData();
-      } else {
-        showToast(json.error || 'Gagal menyimpan template RAB', 'error');
+        });
       }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi', 'error');
-    } finally {
-      setSubmitting(false);
+    });
+
+    const err = update((s) =>
+      isEditMode
+        ? updateTemplate(s, editTemplateId, {
+            house_type: formHeader.house_type,
+            description: formHeader.description,
+            items: flatItems,
+          })
+        : addTemplate(s, {
+            house_type: formHeader.house_type,
+            description: formHeader.description,
+            items: flatItems,
+          }),
+    );
+    setSubmitting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    setShowModal(false);
+    showToast('Template RAB berhasil disimpan', 'success');
+    setFormHeader({ house_type: 'Tipe 36', description: '' });
   };
 
   const openEditModal = (template) => {
+    if (!canEditTemplate(template)) {
+      setLockedFeature({
+        title: 'Edit Template RAB',
+        description:
+          'Template contoh (seed) tidak bisa diedit di demo ini. Hanya template yang Anda tambahkan sendiri (termasuk hasil Export RAB) yang bisa diedit. Hubungi pemilik untuk akses penuh ke sistem Estate Developer (CCMS).',
+      });
+      return;
+    }
     setIsEditMode(true);
     setEditTemplateId(template.id);
     setFormHeader({ house_type: template.house_type, description: template.description || '' });
-    
+
     const grouped = template.items.reduce((acc, item) => {
       const p = item.phase || 'Umum';
       if (!acc[p]) acc[p] = [];
@@ -223,43 +254,44 @@ export default function RabTemplatesPage() {
       });
       return acc;
     }, {});
-    
-    const mappedPhases = Object.keys(grouped).map(k => ({ 
-      phaseName: k, 
+
+    const mappedPhases = Object.keys(grouped).map(k => ({
+      phaseName: k,
       work_volume: grouped[k][0].work_volume || '',
       work_unit: grouped[k][0].work_unit || '',
       items: grouped[k].filter(i => !i.name.includes('_DUMMY_PHASE_HOLDER_') && !i.name.includes('[Tahapan Tanpa Material'))
     }));
     if (mappedPhases.length === 0) mappedPhases.push({ phaseName: 'Umum', work_volume: '', work_unit: '', items: [] });
-    
+
     setFormPhases(mappedPhases);
     setShowModal(true);
   };
 
-  const confirmDeleteTemplate = (templateId, houseType) => {
-    setTemplateToDelete({ id: templateId, houseType });
+  const confirmDeleteTemplate = (template) => {
+    if (!canDeleteRow(template)) {
+      setLockedFeature({
+        title: 'Hapus Template RAB',
+        description:
+          'Template contoh (seed) tidak bisa dihapus di demo ini. Hanya template yang Anda tambahkan sendiri yang bisa dihapus. Hubungi pemilik untuk akses penuh ke sistem Estate Developer (CCMS).',
+      });
+      return;
+    }
+    setTemplateToDelete({ id: template.id, houseType: template.house_type });
     setShowDeleteModal(true);
   };
 
-  const executeDeleteTemplate = async () => {
+  const executeDeleteTemplate = () => {
     if (!templateToDelete) return;
     setIsDeleting(true);
-    try {
-      const res = await fetch(`/api/rab-templates/${templateToDelete.id}`, { method: 'DELETE' });
-      const json = await res.json();
-      if (json.success) {
-        showToast('Template RAB berhasil dihapus', 'success');
-        fetchData();
-        setShowDeleteModal(false);
-      } else {
-        showToast(json.error || 'Gagal menghapus template', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi', 'error');
-    } finally {
-      setIsDeleting(false);
-      setTemplateToDelete(null);
+    const err = update((s) => deleteTemplate(s, templateToDelete.id));
+    setIsDeleting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    showToast('Template RAB berhasil dihapus', 'success');
+    setShowDeleteModal(false);
+    setTemplateToDelete(null);
   };
 
   const formatRupiah = (number) => {
@@ -280,13 +312,7 @@ export default function RabTemplatesPage() {
           </p>
         </div>
         <button
-          onClick={() => { 
-            setIsEditMode(false); 
-            setEditTemplateId(null);
-            setModalError(null); 
-            setFormHeader({ house_type: 'Tipe 36', description: '' });
-            setShowModal(true); 
-          }}
+          onClick={openAddModal}
           className="px-4 py-2.5 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
@@ -318,7 +344,7 @@ export default function RabTemplatesPage() {
                     </span>
                     <div className="flex items-center gap-2">
                       <button onClick={() => openEditModal(tem)} className="text-[10px] px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-bold">Edit</button>
-                      <button onClick={() => confirmDeleteTemplate(tem.id, tem.house_type)} className="text-[10px] px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-md font-bold">Hapus</button>
+                      <button onClick={() => confirmDeleteTemplate(tem)} className="text-[10px] px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded-md font-bold">Hapus</button>
                     </div>
                   </div>
                 </div>
@@ -500,7 +526,7 @@ export default function RabTemplatesPage() {
                                 <option value="Tenaga Kerja">Tenaga Kerja</option>
                               </select>
                             </div>
-                            
+
                             {/* name / material_id */}
                             <div className={item.item_type === 'Material' ? "sm:col-span-4" : "sm:col-span-7"}>
                               {item.item_type === 'Material' ? (
@@ -524,7 +550,7 @@ export default function RabTemplatesPage() {
                                 />
                               )}
                             </div>
-                            
+
                             {/* Qty & Unit */}
                             {item.item_type === 'Material' && (
                               <>
@@ -599,7 +625,7 @@ export default function RabTemplatesPage() {
             <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
               <AlertCircle className="w-6 h-6" />
             </div>
-            
+
             <h3 className="text-lg font-black text-slate-900 text-center mb-2">Hapus Template RAB?</h3>
             <p className="text-sm text-slate-500 text-center mb-6">
               Apakah Anda yakin ingin menghapus Template <strong>{templateToDelete?.houseType}</strong>? <br/><br/>
@@ -630,6 +656,15 @@ export default function RabTemplatesPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal Fitur Terkunci */}
+      {lockedFeature && (
+        <LockedFeatureModal
+          featureTitle={lockedFeature.title}
+          description={lockedFeature.description}
+          onClose={() => setLockedFeature(null)}
+        />
       )}
     </div>
   );

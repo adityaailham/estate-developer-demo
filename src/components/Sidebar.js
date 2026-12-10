@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
+import DemoBadge from './demo/DemoBadge';
 import { 
   LayoutDashboard, 
   Building2, 
@@ -58,12 +59,14 @@ const navItems = [
 export default function Sidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
 
   React.useEffect(() => {
-    setIsMounted(true);
+    // Baca preferensi collapse sidebar hanya sekali setelah mount:
+    // localStorage tidak tersedia saat render server, jadi tidak bisa
+    // dibaca saat render awal tanpa hydration mismatch.
     const saved = localStorage.getItem('sidebar_collapsed');
     if (saved === 'true') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsCollapsed(true);
     }
   }, []);
@@ -102,6 +105,13 @@ export default function Sidebar() {
         ><Menu className="w-5 h-5" />
         </button>
       </div>
+
+      {/* Badge Demo (disembunyikan saat sidebar diciutkan) */}
+      {!isCollapsed && (
+        <div className="px-4 pb-3 -mt-1">
+          <DemoBadge />
+        </div>
+      )}
 
       {/* Navigation List with Seamless Mask */}
       <div 

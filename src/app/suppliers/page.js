@@ -1,14 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Truck, Plus, Phone, MapPin, Loader2, X, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { Truck, Plus, Phone, MapPin, Loader2, X } from 'lucide-react';
 import { useToast } from '@/components/ToastContext';
+import { useDemoStore } from '@/lib/use-demo-store';
+import { addSupplier, canAdd } from '@/lib/demo-store';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
 
 export default function SuppliersPage() {
   const { showToast } = useToast();
-  const [suppliers, setSuppliers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
+
+  // Data dari demo store.
+  const suppliers = state
+    ? [...state.suppliers].sort((a, b) => a.name.localeCompare(b.name))
+    : [];
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -16,52 +22,39 @@ export default function SuppliersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
 
-  const fetchSuppliers = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch('/api/suppliers');
-      const json = await res.json();
-      if (json.success) setSuppliers(json.data);
-      else setError(json.error || 'Gagal memuat supplier');
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi');
-    } finally {
-      setLoading(false);
+  // Modal fitur terkunci (Model A)
+  const [lockedFeature, setLockedFeature] = useState(null);
+
+  const openAddModal = () => {
+    if (!state || !canAdd(state, 'suppliers')) {
+      setLockedFeature({
+        title: 'Tambah Supplier',
+        description:
+          'Demo ini dibatasi maksimal 2 supplier baru per sesi. Hubungi pemilik untuk akses penuh ke sistem Estate Developer (CCMS).',
+      });
+      return;
     }
+    setModalError(null);
+    setShowModal(true);
   };
 
-  useEffect(() => {
-    fetchSuppliers();
-  }, []);
-
-  const handleCreate = async (e) => {
+  const handleCreate = (e) => {
     e.preventDefault();
     if (!formData.name.trim()) {
       showToast('Nama supplier wajib diisi', 'error');
       return;
     }
 
-    try {
-      setSubmitting(true);
-      const res = await fetch('/api/suppliers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowModal(false);
-        showToast('Supplier berhasil ditambahkan', 'success');
-        setFormData({ name: '', phone: '', address: '' });
-        fetchSuppliers();
-      } else {
-        showToast(json.error || 'Gagal menambah supplier', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi', 'error');
-    } finally {
-      setSubmitting(false);
+    setSubmitting(true);
+    const err = update((s) => addSupplier(s, formData));
+    setSubmitting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    setShowModal(false);
+    showToast('Supplier berhasil ditambahkan', 'success');
+    setFormData({ name: '', phone: '', address: '' });
   };
 
   return (
@@ -78,7 +71,7 @@ export default function SuppliersPage() {
           </p>
         </div>
         <button
-          onClick={() => { setModalError(null); setShowModal(true); }}
+          onClick={openAddModal}
           className="px-4 py-2.5 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
@@ -192,6 +185,15 @@ export default function SuppliersPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal Fitur Terkunci */}
+      {lockedFeature && (
+        <LockedFeatureModal
+          featureTitle={lockedFeature.title}
+          description={lockedFeature.description}
+          onClose={() => setLockedFeature(null)}
+        />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { 
   Building2, 
@@ -31,34 +31,14 @@ import {
   YAxis, 
   CartesianGrid 
 } from 'recharts';
+import { useDemoStore } from '@/lib/use-demo-store';
+import { getDashboard } from '@/lib/demo-store';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#64748b'];
 
 export default function DashboardPage() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  const fetchDashboard = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch('/api/dashboard');
-      const json = await res.json();
-      if (json.success) {
-        setData(json.data);
-      } else {
-        setError(json.error || 'Gagal memuat data dashboard');
-      }
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi saat memuat dashboard');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDashboard();
-  }, []);
+  const { state, loading } = useDemoStore();
+  const data = state ? getDashboard(state) : null;
 
   const formatRupiah = (number) => {
     return new Intl.NumberFormat('id-ID', {
@@ -68,28 +48,11 @@ export default function DashboardPage() {
     }).format(number || 0);
   };
 
-  if (loading) {
+  if (loading || !data) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
         <RefreshCw className="w-10 h-10 text-blue-600 animate-spin" />
-        <p className="text-sm font-semibold text-slate-600">Memuat data real-time dari database CCMS...</p>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-between">
-        <div>
-          <h3 className="font-bold">Gagal Memuat Dashboard</h3>
-          <p className="text-sm">{error}</p>
-        </div>
-        <button 
-          onClick={fetchDashboard}
-          className="px-4 py-2 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 transition"
-        >
-          Coba Lagi
-        </button>
+        <p className="text-sm font-semibold text-slate-600">Memuat data demo...</p>
       </div>
     );
   }
@@ -342,16 +305,16 @@ export default function DashboardPage() {
                     directionText = 'Masuk Gudang Utama';
                   } else if (mut.type === 'Beli-Rumah') {
                     badgeStyle = 'bg-purple-100 text-purple-800 font-semibold';
-                    directionText = `Langsung ke Blok ${mut.dest_block || 'Unit'}`;
+                    directionText = `Langsung ke Blok ${mut.destination_block || 'Unit'}`;
                   } else if (mut.type === 'Keluar-Rumah') {
                     badgeStyle = 'bg-blue-100 text-blue-800 font-semibold';
-                    directionText = `Gudang -> Blok ${mut.dest_block || 'Unit'}`;
+                    directionText = `Gudang -> Blok ${mut.destination_block || 'Unit'}`;
                   } else if (mut.type === 'Retur-Gudang') {
                     badgeStyle = 'bg-amber-100 text-amber-800 font-semibold';
                     directionText = `Blok ${mut.source_block || 'Unit'} -> Gudang`;
                   } else if (mut.type === 'Pindah-Rumah') {
                     badgeStyle = 'bg-indigo-100 text-indigo-800 font-semibold';
-                    directionText = `Blok ${mut.source_block} -> Blok ${mut.dest_block}`;
+                    directionText = `Blok ${mut.source_block} -> Blok ${mut.destination_block}`;
                   }
 
                   const totalCost = Number(mut.quantity) * Number(mut.price_unit);

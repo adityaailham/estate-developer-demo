@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import DemoBadge from './demo/DemoBadge';
 import { 
   Calendar, 
   Bell, 
@@ -33,6 +34,9 @@ export default function TopNav() {
 
   useEffect(() => {
     const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+    // Set tanggal sekali setelah mount: tanggal render server dan klien
+    // bisa berbeda (batas tengah malam), jadi tidak dihitung saat render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrentDate(new Date().toLocaleDateString('id-ID', options));
   }, []);
 
@@ -52,6 +56,7 @@ export default function TopNav() {
       <div>
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">{currentInfo.title}</h2>
+          <DemoBadge />
         </div>
         <p className="text-xs text-slate-500 mt-0.5 font-medium">{currentInfo.subtitle}</p>
       </div>

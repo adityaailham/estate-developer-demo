@@ -1,20 +1,112 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Boxes, Edit, X, RefreshCw, CheckCircle2, AlertTriangle, Loader2, Plus, Trash2 } from 'lucide-react';
 import SearchableSelect from '@/components/SearchableSelect';
+import { useDemoStore } from '@/lib/use-demo-store';
+import {
+  getHouse,
+  getHouseMaterials,
+  getHouseRab,
+  getUsageLogs,
+  getMutationsEnriched,
+  recordUsage,
+} from '@/lib/demo-store';
 
 export default function MaterialOpname({ houseId, houseStatus, view = 'pemakaian', onSuccess }) {
-  const [siteStock, setSiteStock] = useState([]);
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
+
+  // Data dari demo store (sessionStorage) — tidak ada lagi fetch ke endpoint API.
+  // Stok lapangan: hanya material dengan stok > 0, seperti API asli.
+  const siteStock = state
+    ? getHouseMaterials(state, houseId)
+        .filter((s) => Number(s.stock_quantity) > 0)
+        .map((s) => ({
+          id: s.id,
+          material_id: s.material_id,
+          name: s.material_name,
+          code: s.material_code,
+          unit: s.unit,
+          stock_quantity: Number(s.stock_quantity),
+        }))
+    : [];
+  // Log gabungan (pemakaian + mutasi), seperti API asli /materials.
+  const logs = state
+    ? [
+        ...getUsageLogs(state, houseId).map((l) => ({
+          id: l.id,
+          material_id: l.material_id,
+          material_name: l.material_name,
+          unit: l.material_unit,
+          log_type: 'Pemakaian',
+          flow: 'OUT',
+          quantity: Number(l.quantity_used),
+          date: l.usage_date,
+          description: `Dipakai untuk tahap: ${l.phase}`,
+          phase: l.phase,
+          notes: l.notes || '',
+          work_volume: l.work_volume,
+          work_unit: l.work_unit,
+          created_at: l.created_at,
+        })),
+        ...getMutationsEnriched(state, { houseId }).map((m) => ({
+          id: m.id,
+          material_id: m.material_id,
+          material_name: m.material_name,
+          unit: m.unit,
+          log_type: m.type,
+          flow: m.destination_house_id === Number(houseId) ? 'IN' : 'OUT',
+          quantity: Number(m.quantity),
+          date: m.mutation_date,
+          description:
+            m.type === 'Keluar-Rumah'
+              ? 'Mutasi dari Gudang'
+              : m.type === 'Beli-Rumah'
+                ? 'Beli Langsung ke Rumah'
+                : m.type === 'Retur-Gudang'
+                  ? 'Retur ke Gudang'
+                  : m.type === 'Pindah-Rumah' && m.destination_house_id === Number(houseId)
+                    ? `Masuk dari blok ${m.source_block || 'lain'}`
+                    : m.type === 'Pindah-Rumah' && m.source_house_id === Number(houseId)
+                      ? `Pindah ke blok ${m.destination_block || 'lain'}`
+                      : m.type,
+          phase: 'Umum',
+          notes: '',
+          work_volume: null,
+          work_unit: null,
+          created_at: m.created_at,
+        })),
+      ].sort((a, b) => {
+        const d = String(b.date).localeCompare(String(a.date));
+        if (d !== 0) return d;
+        return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+      })
+    : [];
+  // Tahapan: dari item RAB material rumah + log pemakaian sebelumnya.
+  const phases = state
+    ? (() => {
+        const rab = getHouseRab(state, houseId);
+        const fromRab = rab
+          ? rab.items
+              .filter((i) => i.item_type === 'Material' && i.phase)
+              .map((i) => i.phase)
+          : [];
+        const fromLogs = getUsageLogs(state, houseId)
+          .map((l) => l.phase)
+          .filter(Boolean);
+        const all = [...new Set([...fromRab, ...fromLogs])];
+        return all.length > 0
+          ? all
+          : ['Umum', 'Fondasi', 'Dinding', 'Atap & Plafon', 'Finishing'];
+      })()
+    : ['Umum', 'Fondasi', 'Dinding', 'Atap & Plafon', 'Finishing'];
+  const error =
+    state && !getHouse(state, houseId) ? 'Unit rumah tidak ditemukan' : null;
 
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
 
-  const [phases, setPhases] = useState([]);
   const [formHeader, setFormHeader] = useState({
     phase: '',
     usage_date: new Date().toISOString().split('T')[0],
@@ -24,29 +116,6 @@ export default function MaterialOpname({ houseId, houseStatus, view = 'pemakaian
   const [formItems, setFormItems] = useState([
     { material_id: '', quantity: '', notes: '' }
   ]);
-
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch(`/api/houses/${houseId}/materials`);
-      const json = await res.json();
-      if (json.success) {
-        setSiteStock(json.data.site_stock);
-        setLogs(json.data.logs);
-        setPhases(json.data.phases || ['Umum', 'Fondasi', 'Dinding', 'Atap & Plafon', 'Finishing']);
-      } else {
-        setError(json.error);
-      }
-    } catch (err) {
-      setError('Gagal memuat data material.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, [houseId]);
 
   const handleAddItem = () => {
     setFormItems([...formItems, { material_id: '', quantity: '', notes: '' }]);
@@ -76,7 +145,7 @@ export default function MaterialOpname({ houseId, houseStatus, view = 'pemakaian
     setFormItems(updated);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!formHeader.phase || !formHeader.usage_date) {
       setModalError('Tahapan dan tanggal wajib diisi.');
@@ -97,37 +166,30 @@ export default function MaterialOpname({ houseId, houseStatus, view = 'pemakaian
       }
     }
 
-    try {
-      setSubmitting(true);
-      setModalError(null);
-      const payload = { ...formHeader, items: formItems.map(i => ({...i, quantity: Number(i.quantity)})) };
-      const res = await fetch(`/api/houses/${houseId}/materials/usage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const text = await res.text();
-      let json = {};
-      try {
-        json = JSON.parse(text);
-      } catch (e) {
-        setModalError(`Server Error (${res.status}): ${text.replace(/<[^>]*>?/gm, '').substring(0, 200)}`);
-        return;
-      }
+    setSubmitting(true);
+    setModalError(null);
+    const err = update((s) =>
+      recordUsage(s, houseId, {
+        phase: formHeader.phase,
+        usage_date: formHeader.usage_date,
+        work_volume: formHeader.work_volume,
+        work_unit: formHeader.work_unit,
+        items: formItems.map((i) => ({
+          material_id: Number(i.material_id),
+          quantity: Number(i.quantity),
+          notes: i.notes || '',
+        })),
+      })
+    );
+    setSubmitting(false);
 
-      if (json.success) {
-        setShowModal(false);
-        setFormItems([{ material_id: '', quantity: '', notes: '' }]);
-        fetchData();
-        if (onSuccess) onSuccess();
-      } else {
-        setModalError(json.error || 'Gagal menyimpan pemakaian.');
-      }
-    } catch (err) {
-      setModalError(err.message || 'Terjadi kesalahan.');
-    } finally {
-      setSubmitting(false);
+    if (err) {
+      setModalError(err);
+      return;
     }
+    setShowModal(false);
+    setFormItems([{ material_id: '', quantity: '', notes: '' }]);
+    if (onSuccess) onSuccess();
   };
 
   if (loading) return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto" /></div>;

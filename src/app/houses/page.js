@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { 
@@ -23,17 +23,23 @@ import {
 import Pagination from '@/components/Pagination';
 import SearchableSelect from '@/components/SearchableSelect';
 import { useToast } from '@/components/ToastContext';
+import { useDemoStore } from '@/lib/use-demo-store';
+import {
+  addHouse,
+  updateHouse,
+  deleteHouse,
+  canAdd,
+  canDeleteRow,
+  getHousesWithTotals,
+  getTemplatesWithTotals,
+} from '@/lib/demo-store';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
 
 function HousesContent() {
   const { showToast } = useToast();
   const searchParams = useSearchParams();
   const initialProjectId = searchParams.get('project_id') || '';
-
-  const [houses, setHouses] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [rabTemplates, setRabTemplates] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
 
   // Filters
   const [selectedProject, setSelectedProject] = useState(initialProjectId);
@@ -42,12 +48,19 @@ function HousesContent() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(12);
 
+  // Data dari demo store.
+  const projects = state ? state.projects : [];
+  const rabTemplates = state
+    ? getTemplatesWithTotals(state).map((t) => ({ ...t, total_budget: t.total }))
+    : [];
+  const houses = state ? getHousesWithTotals(state, selectedProject || null) : [];
+
   // Modal State
   const [showModal, setShowModal] = useState(false);
   const [formData, setFormData] = useState({
     project_id: initialProjectId || '',
     block_number: '',
-    type: 'Tipe 36',
+    type: 'Tipe 36/72 Modern',
     selling_price: '',
     status: 'Belum Mulai'
   });
@@ -69,111 +82,83 @@ function HousesContent() {
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState(null);
 
-  const fetchHouses = async () => {
-    try {
-      setLoading(true);
-      let url = '/api/houses';
-      if (selectedProject) {
-        url += `?project_id=${selectedProject}`;
-      }
-      const res = await fetch(url);
-      const json = await res.json();
-      if (json.success) setHouses(json.data);
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi saat memuat data unit rumah');
-    } finally {
-      setLoading(false);
+  // Modal fitur terkunci (Model A)
+  const [lockedFeature, setLockedFeature] = useState(null);
+
+  const openAddModal = () => {
+    if (!state || !canAdd(state, 'houses')) {
+      setLockedFeature({
+        title: 'Tambah Unit Rumah',
+        description:
+          'Demo ini dibatasi maksimal 3 unit baru per sesi. Hubungi pemilik untuk akses penuh ke sistem Estate Developer (CCMS).',
+      });
+      return;
     }
+    setModalError(null);
+    if (!formData.project_id && projects.length > 0) {
+      setFormData((prev) => ({ ...prev, project_id: String(projects[0].id) }));
+    }
+    setShowModal(true);
   };
 
-  const fetchInitialData = async () => {
-    try {
-      const [projectsRes, templatesRes] = await Promise.all([
-        fetch('/api/projects'),
-        fetch('/api/rab-templates')
-      ]);
-      const projectsJson = await projectsRes.json();
-      const templatesJson = await templatesRes.json();
-      if (templatesJson.success) setRabTemplates(templatesJson.data);
-      if (projectsJson.success) {
-        setProjects(projectsJson.data);
-        if (!formData.project_id && projectsJson.data.length > 0 && !initialProjectId) {
-          setFormData(prev => ({ ...prev, project_id: projectsJson.data[0].id }));
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching initial data:', err);
-    }
-  };
-
-  useEffect(() => {
-    fetchInitialData();
-  }, []);
-
-  useEffect(() => {
-    fetchHouses();
-  }, [selectedProject]);
-
-  const handleCreateHouse = async (e) => {
+  const handleCreateHouse = (e) => {
     e.preventDefault();
     if (!formData.project_id || !formData.block_number.trim()) {
       showToast('Proyek dan Nomor Blok wajib diisi', 'error');
       return;
     }
 
-    try {
-      setSubmitting(true);
-      const res = await fetch('/api/houses', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowModal(false);
-        showToast('Unit rumah berhasil ditambahkan', 'success');
-        setFormData({
-          project_id: selectedProject || (projects.length > 0 ? projects[0].id : ''),
-          block_number: '',
-          type: 'Tipe 36',
-          selling_price: '',
-          status: 'Belum Mulai'
-        });
-        fetchHouses();
-      } else {
-        showToast(json.error || 'Gagal menambahkan unit rumah', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi saat menyimpan unit', 'error');
-    } finally {
-      setSubmitting(false);
+    setSubmitting(true);
+    const err = update((s) =>
+      addHouse(s, {
+        project_id: Number(formData.project_id),
+        block_number: formData.block_number,
+        type: formData.type,
+        selling_price: Number(formData.selling_price) || 0,
+        status: formData.status,
+      }),
+    );
+    setSubmitting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    setShowModal(false);
+    showToast('Unit rumah berhasil ditambahkan', 'success');
+    setFormData({
+      project_id: selectedProject || (projects.length > 0 ? String(projects[0].id) : ''),
+      block_number: '',
+      type: 'Tipe 36/72 Modern',
+      selling_price: '',
+      status: 'Belum Mulai'
+    });
   };
 
-  const confirmDeleteHouse = (id, blockName) => {
-    setHouseToDelete({ id, blockName });
+  const confirmDeleteHouse = (house) => {
+    if (!canDeleteRow(house)) {
+      setLockedFeature({
+        title: 'Hapus Unit Rumah',
+        description:
+          'Unit contoh (seed) tidak bisa dihapus di demo ini. Hanya unit yang Anda tambahkan sendiri yang bisa dihapus. Hubungi pemilik untuk akses penuh ke sistem Estate Developer (CCMS).',
+      });
+      return;
+    }
+    setHouseToDelete({ id: house.id, blockName: house.block_number });
     setShowDeleteModal(true);
   };
 
-  const executeDeleteHouse = async () => {
+  const executeDeleteHouse = () => {
     if (!houseToDelete) return;
     setIsDeleting(true);
-    try {
-      const res = await fetch(`/api/houses/${houseToDelete.id}`, { method: 'DELETE' });
-      const json = await res.json();
-      if (json.success) {
-        showToast('Unit rumah berhasil dihapus', 'success');
-        fetchHouses();
-        setShowDeleteModal(false);
-      } else {
-        showToast(json.error || 'Gagal menghapus unit rumah', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi saat menghapus unit', 'error');
-    } finally {
-      setIsDeleting(false);
-      setHouseToDelete(null);
+    const err = update((s) => deleteHouse(s, houseToDelete.id));
+    setIsDeleting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    showToast('Unit rumah berhasil dihapus', 'success');
+    setShowDeleteModal(false);
+    setHouseToDelete(null);
   };
 
   const openEditStatusModal = (house) => {
@@ -186,33 +171,33 @@ function HousesContent() {
     setShowEditModal(true);
   };
 
-  const handleUpdateStatus = async (e) => {
+  const handleUpdateStatus = (e) => {
     e.preventDefault();
     if (!selectedHouseForEdit) return;
-    
-    try {
-      setEditSubmitting(true);
-      const res = await fetch(`/api/houses/${selectedHouseForEdit.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: editFormData.status,
-          progress_percent: Number(editFormData.progress_percent)
-        })
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowEditModal(false);
-        showToast('Status rumah berhasil diperbarui', 'success');
-        fetchHouses();
-      } else {
-        showToast(json.error || 'Gagal memperbarui status', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi', 'error');
-    } finally {
-      setEditSubmitting(false);
+
+    // Progres fisik mengikuti status; selain status terminal, progres lama
+    // dipertahankan (sesuai endpoint PUT houses di API asli).
+    const progressByStatus =
+      editFormData.status === 'Belum Mulai'
+        ? 0
+        : editFormData.status === 'Selesai' || editFormData.status === 'Serah Terima'
+          ? 100
+          : selectedHouseForEdit.progress_percent || 0;
+
+    setEditSubmitting(true);
+    const err = update((s) =>
+      updateHouse(s, selectedHouseForEdit.id, {
+        status: editFormData.status,
+        progress_percent: progressByStatus,
+      }),
+    );
+    setEditSubmitting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    setShowEditModal(false);
+    showToast('Status rumah berhasil diperbarui', 'success');
   };
 
   const formatRupiah = (number) => {
@@ -230,10 +215,6 @@ function HousesContent() {
     const matchStatus = selectedStatus ? h.status === selectedStatus : true;
     return matchSearch && matchStatus;
   });
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedProject, selectedStatus]);
 
   const paginatedHouses = filteredHouses.slice(
     (currentPage - 1) * itemsPerPage,
@@ -254,10 +235,7 @@ function HousesContent() {
           </p>
         </div>
         <button
-          onClick={() => {
-            setModalError(null);
-            setShowModal(true);
-          }}
+          onClick={openAddModal}
           className="px-4 py-2.5 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all shrink-0 active:scale-95"
         >
           <Plus className="w-4 h-4" />
@@ -271,7 +249,7 @@ function HousesContent() {
           <Filter className="w-4 h-4 text-slate-500 shrink-0" />
           <select
             value={selectedProject}
-            onChange={(e) => setSelectedProject(e.target.value)}
+            onChange={(e) => { setSelectedProject(e.target.value); setCurrentPage(1); }}
             className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-64"
           >
             <option value="">Semua Proyek ({projects.length})</option>
@@ -281,7 +259,7 @@ function HousesContent() {
           </select>
           <select
             value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
+            onChange={(e) => { setSelectedStatus(e.target.value); setCurrentPage(1); }}
             className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-48"
           >
             <option value="">Semua Status</option>
@@ -298,7 +276,7 @@ function HousesContent() {
             type="text"
             placeholder="Cari blok rumah / tipe / proyek..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
             className="w-full pl-9 pr-4 py-2 bg-white rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
@@ -380,7 +358,7 @@ function HousesContent() {
                     {/* Action Buttons: Edit Status & Jump to Cost Sheet */}
                     <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2">
                       <button
-                        onClick={() => confirmDeleteHouse(house.id, house.block_number)}
+                        onClick={() => confirmDeleteHouse(house)}
                         className="p-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-100 transition shrink-0"
                         title="Hapus Unit"
                       >
@@ -413,7 +391,7 @@ function HousesContent() {
                 </div>
                 <h3 className="font-bold text-slate-900 text-base">Tidak Ada Unit Rumah Ditemukan</h3>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  {searchQuery || selectedProject ? 'Coba ubah filter pencarian atau pilih proyek lain.' : 'Belum ada unit rumah tercatat di database. Silakan tambahkan unit baru.'}
+                  {searchQuery || selectedProject ? 'Coba ubah filter pencarian atau pilih proyek lain.' : 'Belum ada unit rumah tercatat di demo ini. Silakan tambahkan unit baru.'}
                 </p>
               </div>
             )}
@@ -457,7 +435,7 @@ function HousesContent() {
               <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Informasi Sistem CCMS:</strong> Saat disimpan, sistem otomatis mencari Template RAB dengan Tipe Rumah yang sama (misal <em>Tipe 36</em>) dan menyalin seluruh anggarannya ke unit ini.
+                  <strong>Informasi Sistem CCMS:</strong> Saat disimpan, sistem otomatis mencari Template RAB dengan Tipe Rumah yang sama (misal <em>Tipe 36/72 Modern</em>) dan menyalin seluruh anggarannya ke unit ini.
                 </span>
               </div>
 
@@ -685,6 +663,15 @@ function HousesContent() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modal Fitur Terkunci */}
+      {lockedFeature && (
+        <LockedFeatureModal
+          featureTitle={lockedFeature.title}
+          description={lockedFeature.description}
+          onClose={() => setLockedFeature(null)}
+        />
       )}
     </div>
   );

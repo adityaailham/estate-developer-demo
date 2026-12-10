@@ -1,16 +1,24 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { Boxes, Plus, Search, AlertTriangle, CheckCircle2, ArrowUpDown, Loader2, X, RefreshCw, Edit, Trash2, ShoppingCart } from 'lucide-react';
+import { Boxes, Plus, Search, AlertTriangle, AlertCircle, CheckCircle2, Loader2, X, RefreshCw, Edit, Trash2, ShoppingCart } from 'lucide-react';
 import Pagination from '@/components/Pagination';
 import { useToast } from '@/components/ToastContext';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
+import { useDemoStore } from '@/lib/use-demo-store';
+import {
+  getMaterialsWithStock,
+  addMaterial,
+  updateMaterial,
+  deleteMaterial,
+  canAdd,
+  canDeleteRow,
+} from '@/lib/demo-store';
 
 export default function MaterialsPage() {
   const { showToast } = useToast();
-  const [materials, setMaterials] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -45,55 +53,46 @@ export default function MaterialsPage() {
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState(null);
 
-  const fetchMaterials = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch('/api/materials');
-      const json = await res.json();
-      if (json.success) {
-        setMaterials(json.data);
-      } else {
-        setError(json.error || 'Gagal memuat data material');
-      }
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Locked Feature Modal State
+  const [locked, setLocked] = useState(null);
 
-  useEffect(() => {
-    fetchMaterials();
-  }, []);
+  const materials = state ? getMaterialsWithStock(state) : [];
+  const canAddMaterial = state ? canAdd(state, 'materials') : false;
 
-  const handleCreate = async (e) => {
+  const handleCreate = (e) => {
     e.preventDefault();
     if (!formData.code || !formData.name || !formData.unit) {
       showToast('Kode, Nama, dan Satuan wajib diisi', 'error');
       return;
     }
-
-    try {
-      setSubmitting(true);
-      const res = await fetch('/api/materials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowModal(false);
-        showToast('Material berhasil ditambahkan', 'success');
-        setFormData({ code: '', name: '', unit: 'Sak', default_price: '', minimum_stock: '' });
-        fetchMaterials();
-      } else {
-        showToast(json.error || 'Gagal menambahkan material', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi', 'error');
-    } finally {
-      setSubmitting(false);
+    setSubmitting(true);
+    const err = update((s) => addMaterial(s, {
+      code: formData.code,
+      name: formData.name,
+      unit: formData.unit,
+      default_price: Number(formData.default_price) || 0,
+      minimum_stock: Number(formData.minimum_stock) || 0,
+    }));
+    setSubmitting(false);
+    if (err) {
+      showToast(err, 'error');
+    } else {
+      setShowModal(false);
+      showToast('Material berhasil ditambahkan', 'success');
+      setFormData({ code: '', name: '', unit: 'Sak', default_price: '', minimum_stock: '' });
     }
+  };
+
+  const openAddModal = () => {
+    if (!canAddMaterial) {
+      setLocked({
+        featureTitle: 'Tambah Material',
+        description: 'Batas tambah material di demo ini adalah 3 per sesi. Tutup browser untuk kembali ke data awal, atau minta akses penuh untuk memakai aplikasi aslinya.',
+      });
+      return;
+    }
+    setModalError(null);
+    setShowModal(true);
   };
 
   const openEditModal = (mat) => {
@@ -109,71 +108,60 @@ export default function MaterialsPage() {
     setShowEditModal(true);
   };
 
-  const handleUpdateMaterial = async (e) => {
+  const handleUpdateMaterial = (e) => {
     e.preventDefault();
     if (!selectedMaterialForEdit) return;
-    try {
-      setEditSubmitting(true);
-      const res = await fetch(`/api/materials/${selectedMaterialForEdit.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editFormData)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowEditModal(false);
-        showToast('Material berhasil diperbarui', 'success');
-        fetchMaterials();
-      } else {
-        showToast(json.error || 'Gagal memperbarui material', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi', 'error');
-    } finally {
-      setEditSubmitting(false);
+    setEditSubmitting(true);
+    const err = update((s) => updateMaterial(s, selectedMaterialForEdit.id, {
+      code: editFormData.code,
+      name: editFormData.name,
+      unit: editFormData.unit,
+      default_price: Number(editFormData.default_price) || 0,
+      minimum_stock: Number(editFormData.minimum_stock) || 0,
+    }));
+    setEditSubmitting(false);
+    if (err) {
+      showToast(err, 'error');
+    } else {
+      setShowEditModal(false);
+      showToast('Material berhasil diperbarui', 'success');
     }
   };
 
   const confirmDeleteMaterial = (mat) => {
+    if (!canDeleteRow(mat)) {
+      setLocked({
+        featureTitle: 'Hapus Material',
+        description: `Material "${mat.name}" adalah data awal demo dan tidak bisa dihapus. Anda hanya bisa menghapus material yang Anda tambahkan sendiri di sesi ini.`,
+      });
+      return;
+    }
     setMaterialToDelete(mat);
     setShowDeleteModal(true);
   };
 
-  const executeDeleteMaterial = async () => {
+  const executeDeleteMaterial = () => {
     if (!materialToDelete) return;
     setIsDeleting(true);
-    try {
-      const res = await fetch(`/api/materials/${materialToDelete.id}`, {
-        method: 'DELETE'
-      });
-      const json = await res.json();
-      if (json.success) {
-        showToast('Master material berhasil dihapus!', 'success');
-        fetchMaterials();
-        setShowDeleteModal(false);
-      } else {
-        showToast('Gagal menghapus: ' + (json.error || 'Terjadi kesalahan'), 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi saat menghapus material', 'error');
-    } finally {
-      setIsDeleting(false);
-      setMaterialToDelete(null);
+    const err = update((s) => deleteMaterial(s, materialToDelete.id));
+    setIsDeleting(false);
+    if (err) {
+      showToast('Gagal menghapus: ' + err, 'error');
+    } else {
+      showToast('Master material berhasil dihapus!', 'success');
+      setShowDeleteModal(false);
     }
+    setMaterialToDelete(null);
   };
 
   const formatRupiah = (number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(number || 0);
   };
 
-  const filtered = materials.filter(m => 
-    m.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+  const filtered = materials.filter(m =>
+    m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     m.code.toLowerCase().includes(searchQuery.toLowerCase())
   );
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery]);
 
   const paginated = filtered.slice(
     (currentPage - 1) * itemsPerPage,
@@ -194,7 +182,7 @@ export default function MaterialsPage() {
           </p>
         </div>
         <button
-          onClick={() => { setModalError(null); setShowModal(true); }}
+          onClick={openAddModal}
           className="px-4 py-2.5 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
@@ -210,11 +198,11 @@ export default function MaterialsPage() {
             type="text"
             placeholder="Cari kode / nama material..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
             className="w-full pl-9 pr-4 py-2 bg-white rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
-        <button onClick={fetchMaterials} className="p-2 bg-white rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center gap-1.5">
+        <button onClick={() => showToast('Data demo sudah terbaru', 'success')} className="p-2 bg-white rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600 text-xs font-bold flex items-center gap-1.5">
           <RefreshCw className="w-3.5 h-3.5" />
           <span>Refresh</span>
         </button>
@@ -246,7 +234,7 @@ export default function MaterialsPage() {
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {paginated.length > 0 ? (
                     paginated.map((mat) => {
-                      const isLow = Number(mat.is_low_stock) === 1;
+                      const isLow = !!mat.is_low_stock;
                       return (
                         <tr key={mat.id} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-4 px-6 font-bold text-slate-900 font-mono text-xs">
@@ -265,7 +253,7 @@ export default function MaterialsPage() {
                             {mat.minimum_stock} {mat.unit}
                           </td>
                           <td className="py-4 px-6 text-right font-extrabold text-slate-900">
-                            {Number(mat.stock_quantity).toLocaleString('id-ID')} {mat.unit}
+                            {Number(mat.current_stock).toLocaleString('id-ID')} {mat.unit}
                           </td>
                           <td className="py-4 px-6 text-center">
                             {isLow ? (
@@ -485,10 +473,10 @@ export default function MaterialsPage() {
             <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
               <AlertCircle className="w-6 h-6" />
             </div>
-            
+
             <h3 className="text-lg font-black text-slate-900 text-center mb-2">Hapus Material?</h3>
             <p className="text-sm text-slate-500 text-center mb-6">
-              Apakah Anda yakin ingin menghapus material <strong>{materialToDelete?.name}</strong> ({materialToDelete?.code})? <br/><br/>
+              Apakah Anda yakin ingin menghapus material <strong>{materialToDelete?.name}</strong> ({materialToDelete?.code})? <br /><br />
               <span className="text-red-500 font-bold">PERINGATAN:</span> Material ini tidak akan bisa digunakan lagi pada transaksi baru.
             </p>
 
@@ -516,6 +504,15 @@ export default function MaterialsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Locked Feature Modal */}
+      {locked && (
+        <LockedFeatureModal
+          featureTitle={locked.featureTitle}
+          description={locked.description}
+          onClose={() => setLocked(null)}
+        />
       )}
     </div>
   );

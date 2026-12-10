@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { 
   Building2, 
@@ -12,43 +12,52 @@ import {
   TrendingUp, 
   ArrowRight, 
   Loader2, 
-  AlertCircle,
   X
 } from 'lucide-react';
 import { useToast } from '@/components/ToastContext';
+import { useDemoStore } from '@/lib/use-demo-store';
+import { addProject, canAdd } from '@/lib/demo-store';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
 
 export default function ProjectsPage() {
   const { showToast } = useToast();
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
   const [formData, setFormData] = useState({ name: '', location: '' });
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
+  const [lockedFeature, setLockedFeature] = useState(null);
 
-  const fetchProjects = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch('/api/projects');
-      const json = await res.json();
-      if (json.success) {
-        setProjects(json.data);
-      } else {
-        setError(json.error || 'Gagal memuat daftar proyek');
-      }
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi saat mengambil data proyek');
-    } finally {
-      setLoading(false);
+  // Daftar proyek + hitungan unit per proyek (dihitung dari demo store).
+  const projects = state
+    ? state.projects.map((proj) => {
+        const units = state.houses.filter((h) => h.project_id === proj.id);
+        return {
+          ...proj,
+          total_houses: units.length,
+          pending_houses: units.filter((h) => h.status === 'Belum Mulai').length,
+          active_houses: units.filter((h) => h.status === 'Pembangunan').length,
+          completed_houses: units.filter(
+            (h) => h.status === 'Selesai' || h.status === 'Serah Terima',
+          ).length,
+        };
+      })
+    : [];
+
+  const openAddModal = () => {
+    if (!state || !canAdd(state, 'projects')) {
+      setLockedFeature({
+        title: 'Tambah Proyek',
+        description:
+          'Demo ini dibatasi maksimal 2 proyek baru per sesi. Hubungi pemilik untuk akses penuh ke sistem Estate Developer (CCMS).',
+      });
+      return;
     }
+    setModalError(null);
+    setShowModal(true);
   };
-
-  useEffect(() => {
-    fetchProjects();
-  }, []);
 
   const handleCreateProject = async (e) => {
     e.preventDefault();
@@ -57,27 +66,16 @@ export default function ProjectsPage() {
       return;
     }
 
-    try {
-      setSubmitting(true);
-      const res = await fetch('/api/projects', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowModal(false);
-        showToast('Proyek berhasil dibuat', 'success');
-        setFormData({ name: '', location: '' });
-        fetchProjects(); // Refresh data
-      } else {
-        showToast(json.error || 'Gagal membuat proyek baru', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi saat menyimpan proyek', 'error');
-    } finally {
-      setSubmitting(false);
+    setSubmitting(true);
+    const err = update((s) => addProject(s, formData));
+    setSubmitting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    setShowModal(false);
+    showToast('Proyek berhasil dibuat', 'success');
+    setFormData({ name: '', location: '' });
   };
 
   if (loading) {
@@ -103,23 +101,13 @@ export default function ProjectsPage() {
           </p>
         </div>
         <button
-          onClick={() => {
-            setModalError(null);
-            setShowModal(true);
-          }}
+          onClick={openAddModal}
           className="px-4 py-2.5 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-2 transition-all shrink-0 active:scale-95"
         >
           <Plus className="w-4 h-4" />
           <span>Tambah Proyek Baru</span>
         </button>
       </div>
-
-      {error && (
-        <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm font-medium flex items-center gap-2">
-          <AlertCircle className="w-5 h-5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
 
       {/* Projects Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -200,7 +188,9 @@ export default function ProjectsPage() {
               {/* Card Actions */}
               <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
                 <span className="text-[11px] text-slate-400 font-medium">
-                  Dibuat {new Date(proj.created_at).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })}
+                  {proj.created_at
+                    ? `Dibuat ${new Date(proj.created_at).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' })}`
+                    : 'Proyek contoh'}
                 </span>
                 <Link
                   href={`/houses?project_id=${proj.id}`}
@@ -222,7 +212,7 @@ export default function ProjectsPage() {
               Mulailah dengan menambahkan proyek perumahan pertama Anda untuk mencatat unit rumah dan memantau realisasi biayanya.
             </p>
             <button
-              onClick={() => setShowModal(true)}
+              onClick={openAddModal}
               className="mt-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition shadow-md"
             >
               + Tambah Proyek Sekarang
@@ -302,6 +292,14 @@ export default function ProjectsPage() {
             </form>
           </div>
         </div>
+      )}
+      {/* Modal Fitur Terkunci */}
+      {lockedFeature && (
+        <LockedFeatureModal
+          featureTitle={lockedFeature.title}
+          description={lockedFeature.description}
+          onClose={() => setLockedFeature(null)}
+        />
       )}
     </div>
   );

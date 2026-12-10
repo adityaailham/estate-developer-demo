@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, use } from 'react';
+import React, { useState, use } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { 
   ArrowLeft, 
   Home, 
@@ -27,76 +26,83 @@ import {
   Save
 } from 'lucide-react';
 import MaterialOpname from '@/components/MaterialOpname';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
 import { useToast } from '@/components/ToastContext';
+import { useDemoStore } from '@/lib/use-demo-store';
+import {
+  getCostSheet,
+  exportRabFromActual,
+  syncRabFromTemplate,
+  canAdd,
+} from '@/lib/demo-store';
 
 export default function HouseCostSheetPage({ params }) {
   const unwrappedParams = use(params);
   const houseId = unwrappedParams.id;
-  const router = useRouter();
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
   const [activeTab, setActiveTab] = useState('materials'); // 'materials' | 'labor' | 'mutations'
   const [exporting, setExporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportTemplateName, setExportTemplateName] = useState('');
   const [expandedCoeffs, setExpandedCoeffs] = useState({});
+  const [lockedFeature, setLockedFeature] = useState(null);
   const { showToast } = useToast();
+
+  // Data dari demo store (sessionStorage) — tidak ada lagi fetch ke endpoint API.
+  const costSheetResult = state ? getCostSheet(state, houseId) : null;
+  const data = costSheetResult && costSheetResult.ok ? costSheetResult.data : null;
+  const error =
+    costSheetResult && !costSheetResult.ok ? costSheetResult.error : null;
 
   const toggleCoeffDetail = (phase) => {
     setExpandedCoeffs(prev => ({...prev, [phase]: !prev[phase]}));
   };
 
-  const handleExportRAB = async (e) => {
+  const handleExportClick = () => {
+    if (state && !canAdd(state, 'exportedTemplates')) {
+      setLockedFeature({
+        title: 'Export RAB',
+        description:
+          'Batas export RAB per sesi tercapai (maks. 2 template hasil export). Tutup browser untuk kembali ke data awal, atau minta akses penuh untuk sistem lengkap.',
+      });
+      return;
+    }
+    setShowExportModal(true);
+  };
+
+  const handleExportRAB = (e) => {
     e.preventDefault();
     if (!exportTemplateName.trim()) {
       showToast('Nama template RAB wajib diisi', 'error');
       return;
     }
 
-    try {
-      setExporting(true);
-      const res = await fetch(`/api/houses/${houseId}/export-rab`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ templateName: exportTemplateName })
-      });
-      const json = await res.json();
-      if (json.success) {
-        showToast(json.message, 'success');
-        setShowExportModal(false);
-        setExportTemplateName('');
-      } else {
-        showToast(json.error || 'Terjadi kesalahan saat membuat template', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi jaringan.', 'error');
-    } finally {
-      setExporting(false);
+    setExporting(true);
+    const err = update((s) =>
+      exportRabFromActual(s, houseId, exportTemplateName.trim())
+    );
+    setExporting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    showToast('Berhasil mengkonversi data aktual menjadi Template RAB baru!', 'success');
+    setShowExportModal(false);
+    setExportTemplateName('');
   };
 
-  const fetchCostSheet = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch(`/api/houses/${houseId}/cost-sheet`);
-      const json = await res.json();
-      if (json.success) {
-        setData(json.data);
-      } else {
-        setError(json.error || 'Gagal memuat Laporan Cost Sheet unit rumah');
-      }
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi saat memuat data Cost Sheet');
-    } finally {
-      setLoading(false);
+  const handleSyncRab = () => {
+    setSyncing(true);
+    const err = update((s) => syncRabFromTemplate(s, houseId));
+    setSyncing(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    showToast('Berhasil mensinkronisasi RAB dari Master Template', 'success');
   };
-
-  useEffect(() => {
-    if (houseId) fetchCostSheet();
-  }, [houseId]);
 
   const formatRupiah = (number) => {
     return new Intl.NumberFormat('id-ID', {
@@ -186,11 +192,21 @@ export default function HouseCostSheetPage({ params }) {
         
         <div className="relative z-10 flex flex-wrap items-center justify-end gap-2 print:hidden mt-4 lg:mt-0">
           <button 
-            onClick={fetchCostSheet}
+            onClick={() => showToast('Data demo sudah terbaru', 'success')}
             className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition shrink-0"
             title="Refresh Data"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={handleSyncRab}
+            disabled={syncing}
+            className="flex-1 md:flex-none px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold shadow-sm hover:bg-slate-50 transition flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-70 disabled:cursor-not-allowed"
+            title="Kembalikan RAB unit ini ke isi template tipe-nya"
+          >
+            {syncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4 shrink-0" />}
+            <span>Sync RAB</span>
           </button>
           
           {house.status !== 'Selesai' && (
@@ -214,7 +230,7 @@ export default function HouseCostSheetPage({ params }) {
           {house.status === 'Selesai' && (
             <>
               <button
-                onClick={() => setShowExportModal(true)}
+                onClick={handleExportClick}
                 disabled={exporting}
                 className="flex-1 md:flex-none px-4 py-2.5 bg-linear-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 hover:from-emerald-600 hover:to-teal-700 transition flex items-center justify-center gap-1.5"
                 title="Simpan total pengeluaran aktual ini menjadi Template RAB baku"
@@ -388,7 +404,7 @@ export default function HouseCostSheetPage({ params }) {
       {/* Tab Content */}
       <div className="mt-8 animate-fadeIn">
         {activeTab === 'opname' && (
-          <MaterialOpname houseId={house.id} houseStatus={house.status} view="pemakaian" onSuccess={fetchCostSheet} />
+          <MaterialOpname houseId={house.id} houseStatus={house.status} view="pemakaian" />
         )}
 
         {activeTab === 'log' && (
@@ -1081,7 +1097,7 @@ export default function HouseCostSheetPage({ params }) {
               {labor_contracts.length > 0 ? (
                 labor_contracts.map(c => (
                   <tr key={c.id} className="border-b border-gray-300">
-                    <td className="py-1">{c.job_name}</td>
+                    <td className="py-1">{c.work_name}</td>
                     <td className="py-1">{c.kepala_tukang_name}</td>
                     <td className="py-1 text-right">{formatRupiah(c.contract_value)}</td>
                     <td className="py-1 text-right font-bold">{formatRupiah(c.total_paid)}</td>
@@ -1107,6 +1123,15 @@ export default function HouseCostSheetPage({ params }) {
         </div>
 
       </div>
+
+      {/* Modal Fitur Terkunci */}
+      {lockedFeature && (
+        <LockedFeatureModal
+          featureTitle={lockedFeature.title}
+          description={lockedFeature.description}
+          onClose={() => setLockedFeature(null)}
+        />
+      )}
     </>
   );
 }

@@ -1,15 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { BookOpen, FileText, Printer, Shield, Compass, HelpCircle } from 'lucide-react';
 
 export default function PanduanPage() {
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-20 animate-fadeIn print:p-0 print:max-w-full print:bg-white print:my-0">
       {/* Action Bar (Print / Save to PDF Button) */}
@@ -18,7 +12,7 @@ export default function PanduanPage() {
           <BookOpen className="w-6 h-6 text-blue-600" />
           <div>
             <h1 className="font-extrabold text-slate-900 text-sm">PANDUAN DIGITAL PENGGUNA</h1>
-            <p className="text-xs text-slate-500">Simpan panduan ini ke format PDF berkualitas cetak korporasi.</p>
+            <p className="text-xs text-slate-500">Simpan panduan ini ke format PDF atau cetak langsung dari browser.</p>
           </div>
         </div>
         <button
@@ -32,27 +26,48 @@ export default function PanduanPage() {
 
       {/* Corporate PDF Book Layout */}
       <div className="bg-white border border-slate-200/80 rounded-3xl p-12 shadow-xl print:shadow-none print:border-none print:p-0">
-        
+
         {/* Book Header / Kop */}
         <div className="border-b-4 border-slate-900 pb-6 mb-10 flex justify-between items-end">
           <div>
             <h1 className="text-3xl font-black text-slate-900 tracking-tight uppercase">CCMS ESTATE DEVELOPER</h1>
-            <p className="text-sm font-semibold text-blue-600 mt-1 tracking-wider">BUKU PANDUAN MANUAL PENGGUNA (OWNER & OPERASIONAL)</p>
+            <p className="text-sm font-semibold text-blue-600 mt-1 tracking-wider">BUKU PANDUAN DEMO TERBATAS (MODEL A)</p>
           </div>
           <div className="text-right text-xs text-slate-500 font-medium print:block">
-            <p>Versi Dokumen: 1.0 (Official)</p>
-            <p className="mt-0.5">Tanggal Update: {isMounted ? new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '11 Juli 2026'}</p>
+            <p>Versi Dokumen: 1.0 (Demo)</p>
+            <p className="mt-0.5">Diperbarui: Desember 2026</p>
+          </div>
+        </div>
+
+        {/* Section 0 — Tentang Demo Ini */}
+        <div className="space-y-6">
+          <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <BookOpen className="w-5 h-5 text-blue-600 shrink-0" />
+            <h2 className="text-xl font-bold text-slate-900 uppercase">0. Tentang Demo Ini</h2>
+          </div>
+          <p className="text-sm text-slate-600 leading-relaxed text-justify">
+            Ini adalah versi demo terbatas dari CCMS (Cost Control &amp; Monitoring System) Estate Developer, dibuat untuk menunjukkan tampilan dan alur kerja sistem. Semua data yang tampil adalah data contoh: 1 proyek (Grand Aditia Residence), 4 unit rumah, 5 material, 2 supplier, 2 kepala tukang, dan 2 template RAB.
+          </p>
+          <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-2">
+            <p className="font-bold">Yang perlu diketahui sebelum mencoba:</p>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>Demo berjalan sepenuhnya di browser, tanpa database dan tanpa server. Tidak ada data yang dikirim ke mana pun.</li>
+              <li>Perubahan yang Anda buat tersimpan di browser ini saja (sessionStorage) dan hanya berlaku selama tab ini masih terbuka. Refresh halaman akan menyimpan perubahan Anda; menutup tab atau browser akan mengembalikan semua data ke data contoh awal. Tidak ada tombol Reset.</li>
+              <li>Data Anda tidak terlihat oleh pengunjung lain: setiap pengunjung memakai browser dan datanya masing-masing.</li>
+              <li>Tidak perlu login. Tidak ada akun, tidak ada kata sandi.</li>
+              <li>Sebagian fitur dibatasi (Model A): tambah data dibatasi per sesi, dan data contoh tidak bisa dihapus atau diubah pada bagian tertentu. Tombol yang terkunci akan membuka penjelasan dan tautan untuk meminta akses penuh ke pemilik demo.</li>
+            </ul>
           </div>
         </div>
 
         {/* Section 1 */}
-        <div className="space-y-6">
+        <div className="space-y-6 mt-10">
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
             <FileText className="w-5 h-5 text-blue-600 shrink-0" />
-            <h2 className="text-xl font-bold text-slate-900 uppercase">1. Deskripsi Umum & Tujuan Aplikasi</h2>
+            <h2 className="text-xl font-bold text-slate-900 uppercase">1. Deskripsi Umum &amp; Tujuan Aplikasi</h2>
           </div>
           <p className="text-sm text-slate-600 leading-relaxed text-justify">
-            CCMS (Cost Control & Monitoring System) Estate Developer adalah aplikasi terintegrasi untuk mengendalikan biaya pembangunan perumahan dari target perencanaan (RAB Target) hingga realisasi aktual di lapangan. Aplikasi ini mencegah pembengkakan biaya (over-budget) melalui pelacakan material otomatis, perhitungan upah borongan mandor, dan pembekuan biaya otomatis jika unit rumah telah selesai dibangun.
+            CCMS (Cost Control &amp; Monitoring System) Estate Developer adalah aplikasi terintegrasi untuk mengendalikan biaya pembangunan perumahan dari target perencanaan (RAB Target) hingga realisasi aktual di lapangan. Aplikasi ini mencegah pembengkakan biaya (over-budget) melalui pelacakan material otomatis, perhitungan upah borongan mandor, dan pembekuan biaya otomatis jika unit rumah telah selesai dibangun.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
@@ -62,7 +77,7 @@ export default function PanduanPage() {
               <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
                 <li>Real-time Cost Sheet Unit Rumah</li>
                 <li>Kontrol Anggaran RAB Target vs Aktual</li>
-                <li>Perhitungan Harga Pokok Material Akurat (FIFO)</li>
+                <li>Perhitungan Harga Pokok Material dari harga katalog</li>
               </ul>
             </div>
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
@@ -72,7 +87,7 @@ export default function PanduanPage() {
               <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
                 <li>Cost Freeze otomatis pada status Selesai</li>
                 <li>Pemberitahuan stok minimum gudang</li>
-                <li>Audit log perubahan transaksi material</li>
+                <li>Riwayat perubahan transaksi material</li>
               </ul>
             </div>
           </div>
@@ -82,25 +97,31 @@ export default function PanduanPage() {
         <div className="space-y-6 mt-10">
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
             <Compass className="w-5 h-5 text-blue-600 shrink-0" />
-            <h2 className="text-xl font-bold text-slate-900 uppercase">2. Konsep & Logika Utama Sistem</h2>
+            <h2 className="text-xl font-bold text-slate-900 uppercase">2. Konsep &amp; Logika Utama Sistem</h2>
           </div>
           <div className="space-y-4">
             <div className="border-l-4 border-blue-600 pl-4 py-1">
-              <h3 className="font-bold text-slate-900 text-sm">A. Penilaian Harga Pokok Pengeluaran (FIFO)</h3>
+              <h3 className="font-bold text-slate-900 text-sm">A. Penilaian Harga Pokok Pengeluaran Material</h3>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed text-justify">
-                Setiap material yang keluar dari gudang dinilai berdasarkan harga beli riil batch tertua yang masuk pertama kali. Ini memastikan nilai HPP realisasi unit rumah mencerminkan kondisi fluktuasi harga bahan bangunan yang sebenarnya di lapangan.
+                Di sistem aslinya, setiap material yang keluar dari gudang dinilai berdasarkan harga beli riil batch tertua yang masuk pertama kali (FIFO). Di demo ini harga disederhanakan: mutasi memakai harga katalog material saat itu, bukan harga per batch pembelian.
               </p>
             </div>
             <div className="border-l-4 border-blue-600 pl-4 py-1">
-              <h3 className="font-bold text-slate-900 text-sm">B. Alur Pembelian & Opsi Bypass (Beli-Rumah)</h3>
+              <h3 className="font-bold text-slate-900 text-sm">B. Alur Pembelian &amp; Opsi Bypass (Beli-Rumah)</h3>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed text-justify">
-                Admin dapat memilih menyimpan material baru di Gudang Utama atau langsung melakukan bypass pengalokasian material dari supplier langsung diturunkan di unit rumah tertentu. Biaya bypass langsung dibebankan ke unit tujuan saat nota dicatat.
+                Anda dapat memilih menyimpan material baru di Gudang Utama atau langsung melakukan bypass: material dari supplier langsung diturunkan di unit rumah tertentu. Biaya bypass langsung dibebankan ke unit tujuan saat nota dicatat.
               </p>
             </div>
             <div className="border-l-4 border-blue-600 pl-4 py-1">
               <h3 className="font-bold text-slate-900 text-sm">C. Logika Cost Freeze (Pembekuan Anggaran)</h3>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed text-justify">
-                Begitu rumah diubah statusnya menjadi "Selesai" atau "Serah Terima", seluruh data transaksi alokasi material, pembelian bypass, maupun upah borongan untuk rumah tersebut otomatis dikunci dan dibekukan. Tindakan penghapusan atau penambahan transaksi pada unit terkunci akan ditolak sistem demi keamanan proses audit.
+                Begitu rumah diubah statusnya menjadi Selesai atau Serah Terima, tombol tambah mutasi dan catat pemakaian untuk rumah tersebut tidak lagi ditampilkan. Fitur lihat cost-sheet, export RAB, dan cetak tetap bisa dipakai.
+              </p>
+            </div>
+            <div className="border-l-4 border-amber-500 pl-4 py-1">
+              <h3 className="font-bold text-slate-900 text-sm">D. Batas Demo (Model A)</h3>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed text-justify">
+                Tambah proyek maks. 2, tambah unit maks. 3, tambah material maks. 3, tambah nota pembelian maks. 3, catat mutasi maks. 5, tambah supplier / kepala tukang maks. 2, buat kontrak borongan maks. 2, tambah template RAB maks. 2, dan export RAB maks. 2 — semuanya per sesi (sampai tab ditutup). Hapus hanya berlaku untuk data yang Anda tambahkan sendiri; data contoh tidak bisa dihapus. Menghapus nota pembelian atau mutasi hanya menghapus baris dari daftar — stok yang sudah berubah tidak dikembalikan.
               </p>
             </div>
           </div>
@@ -116,29 +137,29 @@ export default function PanduanPage() {
             <thead>
               <tr className="bg-slate-100 border-b border-slate-200 font-bold text-slate-700">
                 <th className="p-3 border border-slate-200">Menu Halaman</th>
-                <th className="p-3 border border-slate-200">Langkah Penggunaan & Tanggung Jawab</th>
+                <th className="p-3 border border-slate-200">Langkah Penggunaan &amp; Tanggung Jawab</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-slate-600">
               <tr>
-                <td className="p-3 font-bold text-slate-800 border border-slate-200">1. Unit & Cost Sheet</td>
-                <td className="p-3 border border-slate-200">Memulai proyek baru, mengubah status rumah (Pembangunan Aktif, Selesai, Serah Terima), memantau perbandingan Target RAB vs Realisasi Aktual dan HPP terkini secara real-time.</td>
+                <td className="p-3 font-bold text-slate-800 border border-slate-200">1. Unit &amp; Cost Sheet</td>
+                <td className="p-3 border border-slate-200">Menambah proyek (maks. 2 per sesi) dan unit baru (maks. 3 per sesi), mengubah status rumah (Pembangunan Aktif, Selesai, Serah Terima), memantau perbandingan Target RAB vs Realisasi Aktual dan HPP terkini, serta mengekspor RAB aktual menjadi template baru (maks. 2 per sesi).</td>
               </tr>
               <tr>
                 <td className="p-3 font-bold text-slate-800 border border-slate-200">2. Template RAB Tipe</td>
-                <td className="p-3 border border-slate-200">Mengisi template master target kebutuhan bahan bangunan per tipe rumah. Template ini akan otomatis terduplikasi ke rumah baru agar admin tidak perlu input manual berulang kali.</td>
+                <td className="p-3 border border-slate-200">Mengisi template master target kebutuhan bahan bangunan per tipe rumah. Template ini akan otomatis terduplikasi ke rumah baru agar Anda tidak perlu input manual berulang kali. Template contoh hanya bisa dilihat; tambah, edit, dan hapus hanya berlaku untuk template yang Anda buat sendiri.</td>
               </tr>
               <tr>
-                <td className="p-3 font-bold text-slate-800 border border-slate-200">3. Pembelian & Bypass</td>
-                <td className="p-3 border border-slate-200">Mendaftarkan nota beli supplier. Pilih material masuk ke gudang utama atau bypass ke unit proyek. Memasukkan jumlah, harga beli, dan mencocokkan total invoice fisik.</td>
+                <td className="p-3 font-bold text-slate-800 border border-slate-200">3. Pembelian &amp; Bypass</td>
+                <td className="p-3 border border-slate-200">Mendaftarkan nota beli supplier (maks. 3 per sesi). Pilih material masuk ke gudang utama atau bypass ke unit proyek. Memasukkan jumlah, harga beli, dan mencocokkan total invoice fisik.</td>
               </tr>
               <tr>
-                <td className="p-3 font-bold text-slate-800 border border-slate-200">4. Mutasi Material (FIFO)</td>
-                <td className="p-3 border border-slate-200">Mencatat material keluar gudang untuk pembangunan rumah, retur kelebihan material, transfer material antar unit rumah, dan koreksi opname fisik.</td>
+                <td className="p-3 font-bold text-slate-800 border border-slate-200">4. Mutasi Material</td>
+                <td className="p-3 border border-slate-200">Mencatat material keluar gudang untuk pembangunan rumah, retur kelebihan material, transfer material antar unit rumah, dan koreksi opname fisik (maks. 5 mutasi baru per sesi). Harga mutasi memakai harga katalog material.</td>
               </tr>
               <tr>
                 <td className="p-3 font-bold text-slate-800 border border-slate-200">5. Kontrak Borongan</td>
-                <td className="p-3 border border-slate-200">Menyepakati total upah borongan dengan Mandor, mencatat termin pembayaran, progres fisik, dan memantau sisa utang upah mandor secara otomatis.</td>
+                <td className="p-3 border border-slate-200">Menyepakati total upah borongan dengan Mandor, mencatat termin pembayaran, progres fisik, dan memantau sisa utang upah mandor secara otomatis. Pembayaran termin bisa ditambahkan ke semua kontrak tanpa batas jumlah, selama jumlahnya lebih dari 0.</td>
               </tr>
             </tbody>
           </table>
@@ -151,16 +172,16 @@ export default function PanduanPage() {
             <h2 className="text-xl font-bold text-slate-900 uppercase">4. Panduan Fitur Cetak Laporan</h2>
           </div>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Halaman **Mutasi Material (FIFO)** dan **Pembelian & Bypass** telah dilengkapi fitur penyaring rentang tanggal operasional. Ikuti langkah berikut untuk mencetak dokumen fisik atau menyimpan sebagai PDF:
+            Halaman Mutasi Material dan Pembelian &amp; Bypass telah dilengkapi fitur penyaring rentang tanggal operasional. Ikuti langkah berikut untuk mencetak dokumen fisik atau menyimpan sebagai PDF:
           </p>
           <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800 space-y-2">
             <p className="font-bold">Langkah Cetak Laporan Keuangan:</p>
             <ol className="list-decimal pl-4 space-y-1">
               <li>Pilih filter material atau supplier tertentu jika diperlukan.</li>
-              <li>Pilih tanggal mulai **(Dari)** dan tanggal berakhir **(s/d)** untuk membatasi periode laporan.</li>
-              <li>Klik tombol hitam **"Cetak Laporan PDF"**.</li>
-              <li>Pastikan setelan tujuan pencetakan Anda adalah **"Save as PDF"** atau pilih nama printer fisik Anda di dialog cetak browser.</li>
-              <li>Klik **Save/Print** untuk menyelesaikan pencetakan.</li>
+              <li>Pilih tanggal mulai (Dari) dan tanggal berakhir (s/d) untuk membatasi periode laporan.</li>
+              <li>Klik tombol hitam Simpan Sebagai PDF / Cetak.</li>
+              <li>Pastikan setelan tujuan pencetakan Anda adalah Save as PDF atau pilih nama printer fisik Anda di dialog cetak browser.</li>
+              <li>Klik Save/Print untuk menyelesaikan pencetakan.</li>
             </ol>
           </div>
         </div>
@@ -169,16 +190,24 @@ export default function PanduanPage() {
         <div className="space-y-6 mt-10">
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
             <HelpCircle className="w-5 h-5 text-blue-600 shrink-0" />
-            <h2 className="text-xl font-bold text-slate-900 uppercase">5. FAQ & Troubleshooting</h2>
+            <h2 className="text-xl font-bold text-slate-900 uppercase">5. FAQ &amp; Troubleshooting</h2>
           </div>
           <div className="space-y-4 text-xs text-slate-600 leading-relaxed">
             <div>
-              <p className="font-bold text-slate-900">Q: Kenapa ada error "Rumah berstatus Selesai/Serah Terima"?</p>
-              <p className="mt-1">A: Data transaksi pada rumah tersebut telah dikunci karena sudah selesai dibangun. Ubah sementara status rumah ke "Pembangunan Aktif" pada menu Unit & Cost Sheet untuk melakukan edit/delete, lalu kembalikan ke status "Selesai" jika sudah diperbaiki.</p>
+              <p className="font-bold text-slate-900">Q: Kenapa tombol tambah mutasi / catat pemakaian hilang di rumah tertentu?</p>
+              <p className="mt-1">A: Rumah tersebut berstatus Selesai atau Serah Terima, sehingga biayanya dibekukan. Ubah status rumah ke Pembangunan Aktif pada menu Unit &amp; Cost Sheet untuk mencatat transaksi lagi.</p>
             </div>
             <div>
               <p className="font-bold text-slate-900">Q: Mengapa total HPP unit rumah di Cost Sheet berbeda dengan RAB awal?</p>
-              <p className="mt-1">A: RAB awal adalah budget target/rencana. Cost Sheet menampilkan realisasi aktual berdasarkan pengeluaran riil material berharga FIFO dan upah termin borongan. Selisih negatif menunjukkan penghematan, selisih positif (merah) menandakan over-budget.</p>
+              <p className="mt-1">A: RAB awal adalah budget target/rencana. Cost Sheet menampilkan realisasi aktual berdasarkan pengeluaran riil material dan upah termin borongan. Selisih negatif menunjukkan penghematan, selisih positif (merah) menandakan over-budget.</p>
+            </div>
+            <div>
+              <p className="font-bold text-slate-900">Q: Kenapa data yang saya ubah hilang setelah menutup browser?</p>
+              <p className="mt-1">A: Demo ini menyimpan perubahan hanya di browser Anda selama tab masih terbuka. Menutup tab atau browser akan mengembalikan semua data ke data contoh awal. Ini disengaja: tidak ada tombol Reset, dan tidak ada data yang tersimpan di server.</p>
+            </div>
+            <div>
+              <p className="font-bold text-slate-900">Q: Apakah perubahan saya terlihat oleh pengunjung lain?</p>
+              <p className="mt-1">A: Tidak. Setiap pengunjung memakai browser dan datanya masing-masing, jadi perubahan Anda hanya terlihat di perangkat dan browser Anda sendiri.</p>
             </div>
           </div>
         </div>

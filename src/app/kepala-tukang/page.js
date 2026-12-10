@@ -1,14 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { HardHat, Plus, Phone, Users2, Loader2, X, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { HardHat, Plus, Phone, Loader2, X } from 'lucide-react';
 import { useToast } from '@/components/ToastContext';
+import { useDemoStore } from '@/lib/use-demo-store';
+import { addKepalaTukang, canAdd } from '@/lib/demo-store';
+import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
 
 export default function KepalaTukangPage() {
   const { showToast } = useToast();
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { state, loading, update } = useDemoStore();
+
+  // Data dari demo store.
+  const data = state
+    ? [...state.kepala_tukang].sort((a, b) => a.name.localeCompare(b.name))
+    : [];
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -16,52 +22,39 @@ export default function KepalaTukangPage() {
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch('/api/kepala-tukang');
-      const json = await res.json();
-      if (json.success) setData(json.data);
-      else setError(json.error || 'Gagal memuat kepala tukang');
-    } catch (err) {
-      setError('Terjadi kesalahan koneksi');
-    } finally {
-      setLoading(false);
+  // Modal fitur terkunci (Model A)
+  const [lockedFeature, setLockedFeature] = useState(null);
+
+  const openAddModal = () => {
+    if (!state || !canAdd(state, 'kepala_tukang')) {
+      setLockedFeature({
+        title: 'Tambah Kepala Tukang',
+        description:
+          'Demo ini dibatasi maksimal 2 kepala tukang baru per sesi. Hubungi pemilik untuk akses penuh ke sistem Estate Developer (CCMS).',
+      });
+      return;
     }
+    setModalError(null);
+    setShowModal(true);
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const handleCreate = async (e) => {
+  const handleCreate = (e) => {
     e.preventDefault();
     if (!formData.name.trim()) {
       showToast('Nama Kepala Tukang wajib diisi', 'error');
       return;
     }
 
-    try {
-      setSubmitting(true);
-      const res = await fetch('/api/kepala-tukang', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setShowModal(false);
-        showToast('Kepala Tukang berhasil ditambahkan', 'success');
-        setFormData({ name: '', phone: '' });
-        fetchData();
-      } else {
-        showToast(json.error || 'Gagal menambah kepala tukang', 'error');
-      }
-    } catch (err) {
-      showToast('Terjadi kesalahan koneksi', 'error');
-    } finally {
-      setSubmitting(false);
+    setSubmitting(true);
+    const err = update((s) => addKepalaTukang(s, formData));
+    setSubmitting(false);
+    if (err) {
+      showToast(err, 'error');
+      return;
     }
+    setShowModal(false);
+    showToast('Kepala Tukang berhasil ditambahkan', 'success');
+    setFormData({ name: '', phone: '' });
   };
 
   return (
@@ -78,7 +71,7 @@ export default function KepalaTukangPage() {
           </p>
         </div>
         <button
-          onClick={() => { setModalError(null); setShowModal(true); }}
+          onClick={openAddModal}
           className="px-4 py-2.5 bg-linear-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-500/20 flex items-center gap-2 transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
@@ -177,6 +170,15 @@ export default function KepalaTukangPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal Fitur Terkunci */}
+      {lockedFeature && (
+        <LockedFeatureModal
+          featureTitle={lockedFeature.title}
+          description={lockedFeature.description}
+          onClose={() => setLockedFeature(null)}
+        />
       )}
     </div>
   );
