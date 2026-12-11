@@ -115,13 +115,13 @@ export default function PanduanPage() {
             <div className="border-l-4 border-blue-600 pl-4 py-1">
               <h3 className="font-bold text-slate-900 text-sm">C. Logika Cost Freeze (Pembekuan Anggaran)</h3>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed text-justify">
-                Begitu rumah diubah statusnya menjadi Selesai atau Serah Terima, tombol tambah mutasi dan catat pemakaian untuk rumah tersebut tidak lagi ditampilkan. Fitur lihat cost-sheet, export RAB, dan cetak tetap bisa dipakai.
+                Begitu rumah diubah statusnya menjadi Selesai atau Serah Terima, tombol tambah mutasi dan catat pemakaian untuk rumah tersebut tidak lagi ditampilkan. Fitur lihat cost-sheet dan cetak laporan bisa dipakai di semua status, sedangkan export RAB (Jadikan Template RAB) hanya tersedia setelah status unit Selesai atau Serah Terima, karena template dibuat dari total pengeluaran aktual final. Di unit yang belum selesai tombol export tetap ditampilkan dan akan menjelaskan syarat tersebut bila diklik.
               </p>
             </div>
             <div className="border-l-4 border-amber-500 pl-4 py-1">
               <h3 className="font-bold text-slate-900 text-sm">D. Batas Demo (Model A)</h3>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed text-justify">
-                Tambah proyek maks. 2, tambah unit maks. 3, tambah material maks. 3, tambah nota pembelian maks. 3, catat mutasi maks. 5, tambah supplier / kepala tukang maks. 2, buat kontrak borongan maks. 2, tambah template RAB maks. 2, dan export RAB maks. 2 — semuanya per sesi (sampai tab ditutup). Hapus hanya berlaku untuk data yang Anda tambahkan sendiri; data contoh tidak bisa dihapus. Menghapus nota pembelian atau mutasi hanya menghapus baris dari daftar — stok yang sudah berubah tidak dikembalikan.
+                Tambah proyek maks. 2, tambah unit maks. 3, tambah material maks. 3, tambah nota pembelian maks. 3, catat mutasi maks. 5, tambah supplier / kepala tukang maks. 2, buat kontrak borongan maks. 2, tambah template RAB maks. 2, dan export RAB maks. 2 — semuanya per sesi (sampai tab ditutup). Edit dan hapus hanya berlaku untuk data yang Anda tambahkan sendiri, termasuk supplier dan kepala tukang; data contoh (seed) tidak bisa diedit atau dihapus. Hapus supplier diblokir bila sudah dipakai di nota pembelian, dan hapus kepala tukang diblokir bila sudah dipakai di kontrak borongan. Menghapus nota pembelian atau mutasi hanya menghapus baris dari daftar — stok yang sudah berubah tidak dikembalikan.
               </p>
             </div>
           </div>

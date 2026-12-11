@@ -45,6 +45,7 @@ export default function HouseCostSheetPage({ params }) {
   const [exporting, setExporting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showExportInfoModal, setShowExportInfoModal] = useState(false);
   const [exportTemplateName, setExportTemplateName] = useState('');
   const [expandedCoeffs, setExpandedCoeffs] = useState({});
   const [lockedFeature, setLockedFeature] = useState(null);
@@ -134,6 +135,11 @@ export default function HouseCostSheetPage({ params }) {
   }
 
   const { house, summary, target_material_items, target_labor_items, actual_materials, labor_contracts, recent_mutations, usage_logs = [] } = data;
+
+  // Export RAB hanya untuk unit selesai (aktual final menjadi template).
+  // Tombolnya tetap tampil di status lain dengan modal penjelasan (T9).
+  const canExportRab =
+    house.status === 'Selesai' || house.status === 'Serah Terima';
 
   // Determine health badge style
   let healthStyle = 'bg-emerald-100 text-emerald-800 border-emerald-300 shadow-emerald-500/10';
@@ -227,30 +233,30 @@ export default function HouseCostSheetPage({ params }) {
               </Link>
             </>
           )}
-          {house.status === 'Selesai' && (
-            <>
-              <button
-                onClick={handleExportClick}
-                disabled={exporting}
-                className="flex-1 md:flex-none px-4 py-2.5 bg-linear-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 hover:from-emerald-600 hover:to-teal-700 transition flex items-center justify-center gap-1.5"
-                title="Simpan total pengeluaran aktual ini menjadi Template RAB baku"
-              >
-                {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span className="hidden lg:inline">Jadikan Template RAB</span>
-                <span className="lg:hidden">RAB</span>
-              </button>
-              
-              <button
-                onClick={() => window.print()}
-                className="flex-1 md:flex-none px-4 py-2.5 bg-linear-to-r from-purple-500 to-fuchsia-600 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-500/20 hover:from-purple-600 hover:to-fuchsia-700 transition flex items-center justify-center gap-1.5"
-                title="Cetak Laporan Pembangunan"
-              >
-                <Printer className="w-4 h-4" />
-                <span className="hidden lg:inline">Cetak Laporan</span>
-                <span className="lg:hidden">Cetak</span>
-              </button>
-            </>
-          )}
+          <button
+            onClick={canExportRab ? handleExportClick : () => setShowExportInfoModal(true)}
+            disabled={exporting}
+            className={canExportRab
+              ? "flex-1 md:flex-none px-4 py-2.5 bg-linear-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 hover:from-emerald-600 hover:to-teal-700 transition flex items-center justify-center gap-1.5"
+              : "flex-1 md:flex-none px-4 py-2.5 bg-white border border-emerald-200 text-emerald-700 rounded-xl text-xs font-bold shadow-sm hover:bg-emerald-50 transition flex items-center justify-center gap-1.5"}
+            title={canExportRab
+              ? "Simpan total pengeluaran aktual ini menjadi Template RAB baku"
+              : "Export RAB tersedia setelah status unit Selesai / Serah Terima"}
+          >
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span className="hidden lg:inline">Jadikan Template RAB</span>
+            <span className="lg:hidden">RAB</span>
+          </button>
+
+          <button
+            onClick={() => window.print()}
+            className="flex-1 md:flex-none px-4 py-2.5 bg-linear-to-r from-purple-500 to-fuchsia-600 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-500/20 hover:from-purple-600 hover:to-fuchsia-700 transition flex items-center justify-center gap-1.5"
+            title="Cetak Laporan Pembangunan"
+          >
+            <Printer className="w-4 h-4" />
+            <span className="hidden lg:inline">Cetak Laporan</span>
+            <span className="lg:hidden">Cetak</span>
+          </button>
         </div>
       </div>
 
@@ -1123,6 +1129,42 @@ export default function HouseCostSheetPage({ params }) {
         </div>
 
       </div>
+
+      {/* Modal Penjelasan Export RAB (unit belum selesai, T9) */}
+      {showExportInfoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn print:hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl relative">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                <Save className="w-5 h-5 text-emerald-600" />
+                <span>Export RAB Belum Tersedia</span>
+              </h3>
+              <button
+                onClick={() => setShowExportInfoModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
+              >
+                <span className="text-xl leading-none">&times;</span>
+              </button>
+            </div>
+            <p className="mt-4 text-sm text-slate-600 leading-relaxed">
+              Unit <strong>Blok {house.block_number}</strong> masih berstatus{' '}
+              <strong>{house.status}</strong>. Export RAB tersedia setelah status
+              unit <strong>Selesai</strong> atau <strong>Serah Terima</strong>,
+              karena template dibuat dari total pengeluaran aktual final.
+              Tombol Cetak Laporan tetap bisa dipakai sekarang.
+            </p>
+            <div className="pt-4 mt-4 flex items-center justify-end border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowExportInfoModal(false)}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-500/20 transition"
+              >
+                Mengerti
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Fitur Terkunci */}
       {lockedFeature && (

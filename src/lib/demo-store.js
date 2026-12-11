@@ -1016,6 +1016,94 @@ export function addKepalaTukang(state, { name, phone }) {
   return { ok: true, state: next, kepala_tukang: row };
 }
 
+// Edit/hapus master data hanya untuk baris yang ditambah pengunjung sendiri
+// (T10). Baris seed ditolak; hapus juga diblokir bila sudah dipakai transaksi.
+export function updateSupplier(state, supplierId, { name, phone, address }) {
+  const supplier = getSupplier(state, supplierId);
+  if (!supplier) return { ok: false, error: 'Supplier tidak ditemukan' };
+  if (!canDeleteRow(supplier)) {
+    return { ok: false, error: 'Supplier seed tidak bisa diedit di demo ini' };
+  }
+  if (!name || !String(name).trim()) {
+    return { ok: false, error: 'Nama supplier wajib diisi' };
+  }
+  const next = cloneState(state);
+  const row = next.suppliers.find((s) => s.id === num(supplierId));
+  row.name = String(name).trim();
+  row.phone = phone || '';
+  row.address = address || '';
+  return { ok: true, state: next, supplier: row };
+}
+
+export function deleteSupplier(state, supplierId) {
+  const supplier = getSupplier(state, supplierId);
+  if (!supplier) return { ok: false, error: 'Supplier tidak ditemukan' };
+  if (!canDeleteRow(supplier)) {
+    return { ok: false, error: 'Supplier seed tidak bisa dihapus di demo ini' };
+  }
+  const referenced = state.purchases.some(
+    (p) => p.supplier_id === num(supplierId),
+  );
+  if (referenced) {
+    return {
+      ok: false,
+      error: 'Supplier sudah dipakai di nota pembelian dan tidak bisa dihapus',
+    };
+  }
+  const next = cloneState(state);
+  next.suppliers = next.suppliers.filter((s) => s.id !== num(supplierId));
+  return { ok: true, state: next };
+}
+
+export function updateKepalaTukang(state, kepalaTukangId, { name, phone }) {
+  const kepalaTukang = getKepalaTukang(state, kepalaTukangId);
+  if (!kepalaTukang) {
+    return { ok: false, error: 'Kepala tukang tidak ditemukan' };
+  }
+  if (!canDeleteRow(kepalaTukang)) {
+    return {
+      ok: false,
+      error: 'Kepala tukang seed tidak bisa diedit di demo ini',
+    };
+  }
+  if (!name || !String(name).trim()) {
+    return { ok: false, error: 'Nama kepala tukang wajib diisi' };
+  }
+  const next = cloneState(state);
+  const row = next.kepala_tukang.find((k) => k.id === num(kepalaTukangId));
+  row.name = String(name).trim();
+  row.phone = phone || '';
+  return { ok: true, state: next, kepala_tukang: row };
+}
+
+export function deleteKepalaTukang(state, kepalaTukangId) {
+  const kepalaTukang = getKepalaTukang(state, kepalaTukangId);
+  if (!kepalaTukang) {
+    return { ok: false, error: 'Kepala tukang tidak ditemukan' };
+  }
+  if (!canDeleteRow(kepalaTukang)) {
+    return {
+      ok: false,
+      error: 'Kepala tukang seed tidak bisa dihapus di demo ini',
+    };
+  }
+  const referenced = state.borongan_contracts.some(
+    (c) => c.kepala_tukang_id === num(kepalaTukangId),
+  );
+  if (referenced) {
+    return {
+      ok: false,
+      error:
+        'Kepala tukang sudah dipakai di kontrak borongan dan tidak bisa dihapus',
+    };
+  }
+  const next = cloneState(state);
+  next.kepala_tukang = next.kepala_tukang.filter(
+    (k) => k.id !== num(kepalaTukangId),
+  );
+  return { ok: true, state: next };
+}
+
 // ---------------------------------------------------------------------------
 // CRUD — Template RAB
 // ---------------------------------------------------------------------------

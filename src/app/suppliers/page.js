@@ -1,10 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Truck, Plus, Phone, MapPin, Loader2, X } from 'lucide-react';
+import { Truck, Plus, Phone, MapPin, Loader2, X, Edit, Trash2, AlertCircle } from 'lucide-react';
 import { useToast } from '@/components/ToastContext';
 import { useDemoStore } from '@/lib/use-demo-store';
-import { addSupplier, canAdd } from '@/lib/demo-store';
+import {
+  addSupplier,
+  updateSupplier,
+  deleteSupplier,
+  canAdd,
+  canDeleteRow,
+} from '@/lib/demo-store';
 import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
 
 export default function SuppliersPage() {
@@ -16,8 +22,12 @@ export default function SuppliersPage() {
     ? [...state.suppliers].sort((a, b) => a.name.localeCompare(b.name))
     : [];
 
-  // Modal State
+  // Modal State (tambah & edit memakai form yang sama)
   const [showModal, setShowModal] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState(null);
+  const [supplierToDelete, setSupplierToDelete] = useState(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [formData, setFormData] = useState({ name: '', phone: '', address: '' });
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
@@ -34,8 +44,54 @@ export default function SuppliersPage() {
       });
       return;
     }
+    setEditingSupplier(null);
+    setFormData({ name: '', phone: '', address: '' });
     setModalError(null);
     setShowModal(true);
+  };
+
+  const openEditModal = (supplier) => {
+    if (!canDeleteRow(supplier)) {
+      setLockedFeature({
+        title: 'Edit Supplier',
+        description: `Supplier "${supplier.name}" adalah data awal demo dan tidak bisa diedit. Anda hanya bisa mengedit supplier yang Anda tambahkan sendiri di sesi ini.`,
+      });
+      return;
+    }
+    setEditingSupplier(supplier);
+    setFormData({
+      name: supplier.name || '',
+      phone: supplier.phone || '',
+      address: supplier.address || '',
+    });
+    setModalError(null);
+    setShowModal(true);
+  };
+
+  const confirmDeleteSupplier = (supplier) => {
+    if (!canDeleteRow(supplier)) {
+      setLockedFeature({
+        title: 'Hapus Supplier',
+        description: `Supplier "${supplier.name}" adalah data awal demo dan tidak bisa dihapus. Anda hanya bisa menghapus supplier yang Anda tambahkan sendiri di sesi ini.`,
+      });
+      return;
+    }
+    setSupplierToDelete(supplier);
+    setShowDeleteModal(true);
+  };
+
+  const executeDeleteSupplier = () => {
+    if (!supplierToDelete) return;
+    setIsDeleting(true);
+    const err = update((s) => deleteSupplier(s, supplierToDelete.id));
+    setIsDeleting(false);
+    if (err) {
+      showToast('Gagal menghapus: ' + err, 'error');
+    } else {
+      showToast('Supplier berhasil dihapus', 'success');
+      setShowDeleteModal(false);
+    }
+    setSupplierToDelete(null);
   };
 
   const handleCreate = (e) => {
@@ -46,14 +102,22 @@ export default function SuppliersPage() {
     }
 
     setSubmitting(true);
-    const err = update((s) => addSupplier(s, formData));
+    const err = editingSupplier
+      ? update((s) => updateSupplier(s, editingSupplier.id, formData))
+      : update((s) => addSupplier(s, formData));
     setSubmitting(false);
     if (err) {
       showToast(err, 'error');
       return;
     }
     setShowModal(false);
-    showToast('Supplier berhasil ditambahkan', 'success');
+    showToast(
+      editingSupplier
+        ? 'Data supplier berhasil diperbarui'
+        : 'Supplier berhasil ditambahkan',
+      'success',
+    );
+    setEditingSupplier(null);
     setFormData({ name: '', phone: '', address: '' });
   };
 
@@ -107,9 +171,25 @@ export default function SuppliersPage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-6 pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex justify-between">
+              <div className="mt-6 pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex justify-between items-center">
                 <span>Mitra Terdaftar</span>
-                <span className="font-bold text-slate-700">Aktif</span>
+                <div className="flex items-center gap-1">
+                  <span className="font-bold text-slate-700 mr-1">Aktif</span>
+                  <button
+                    onClick={() => openEditModal(s)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-600 transition"
+                    title="Edit Supplier"
+                  >
+                    <Edit className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => confirmDeleteSupplier(s)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 transition"
+                    title="Hapus Supplier"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           ))
@@ -131,7 +211,7 @@ export default function SuppliersPage() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
                 <Truck className="w-5 h-5 text-blue-600" />
-                <span>Tambah Supplier Baru</span>
+                <span>{editingSupplier ? 'Edit Supplier' : 'Tambah Supplier Baru'}</span>
               </h3>
               <button onClick={() => setShowModal(false)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400">
                 <X className="w-5 h-5" />
@@ -179,10 +259,47 @@ export default function SuppliersPage() {
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold">Batal</button>
                 <button type="submit" disabled={submitting} className="px-5 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md">
                   {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Simpan Supplier</span>
+                  <span>{editingSupplier ? 'Simpan Perubahan' : 'Simpan Supplier'}</span>
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Supplier */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-6 shadow-2xl relative">
+            <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-slate-900 text-center mb-2">Hapus Supplier?</h3>
+            <p className="text-sm text-slate-500 text-center mb-6">
+              Apakah Anda yakin ingin menghapus supplier <strong>{supplierToDelete?.name}</strong>?
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition"
+                disabled={isDeleting}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={executeDeleteSupplier}
+                disabled={isDeleting}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-bold shadow-md shadow-red-500/20 transition flex items-center justify-center gap-2"
+              >
+                {isDeleting ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Menghapus...</>
+                ) : (
+                  <><Trash2 className="w-4 h-4" /> Ya, Hapus</>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

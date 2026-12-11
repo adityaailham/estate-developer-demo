@@ -1,10 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { HardHat, Plus, Phone, Loader2, X } from 'lucide-react';
+import { HardHat, Plus, Phone, Loader2, X, Edit, Trash2, AlertCircle } from 'lucide-react';
 import { useToast } from '@/components/ToastContext';
 import { useDemoStore } from '@/lib/use-demo-store';
-import { addKepalaTukang, canAdd } from '@/lib/demo-store';
+import {
+  addKepalaTukang,
+  updateKepalaTukang,
+  deleteKepalaTukang,
+  canAdd,
+  canDeleteRow,
+} from '@/lib/demo-store';
 import LockedFeatureModal from '@/components/demo/LockedFeatureModal';
 
 export default function KepalaTukangPage() {
@@ -16,8 +22,12 @@ export default function KepalaTukangPage() {
     ? [...state.kepala_tukang].sort((a, b) => a.name.localeCompare(b.name))
     : [];
 
-  // Modal State
+  // Modal State (tambah & edit memakai form yang sama)
   const [showModal, setShowModal] = useState(false);
+  const [editingKepalaTukang, setEditingKepalaTukang] = useState(null);
+  const [kepalaTukangToDelete, setKepalaTukangToDelete] = useState(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [formData, setFormData] = useState({ name: '', phone: '' });
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);
@@ -34,8 +44,53 @@ export default function KepalaTukangPage() {
       });
       return;
     }
+    setEditingKepalaTukang(null);
+    setFormData({ name: '', phone: '' });
     setModalError(null);
     setShowModal(true);
+  };
+
+  const openEditModal = (kepalaTukang) => {
+    if (!canDeleteRow(kepalaTukang)) {
+      setLockedFeature({
+        title: 'Edit Kepala Tukang',
+        description: `Kepala tukang "${kepalaTukang.name}" adalah data awal demo dan tidak bisa diedit. Anda hanya bisa mengedit kepala tukang yang Anda tambahkan sendiri di sesi ini.`,
+      });
+      return;
+    }
+    setEditingKepalaTukang(kepalaTukang);
+    setFormData({
+      name: kepalaTukang.name || '',
+      phone: kepalaTukang.phone || '',
+    });
+    setModalError(null);
+    setShowModal(true);
+  };
+
+  const confirmDeleteKepalaTukang = (kepalaTukang) => {
+    if (!canDeleteRow(kepalaTukang)) {
+      setLockedFeature({
+        title: 'Hapus Kepala Tukang',
+        description: `Kepala tukang "${kepalaTukang.name}" adalah data awal demo dan tidak bisa dihapus. Anda hanya bisa menghapus kepala tukang yang Anda tambahkan sendiri di sesi ini.`,
+      });
+      return;
+    }
+    setKepalaTukangToDelete(kepalaTukang);
+    setShowDeleteModal(true);
+  };
+
+  const executeDeleteKepalaTukang = () => {
+    if (!kepalaTukangToDelete) return;
+    setIsDeleting(true);
+    const err = update((s) => deleteKepalaTukang(s, kepalaTukangToDelete.id));
+    setIsDeleting(false);
+    if (err) {
+      showToast('Gagal menghapus: ' + err, 'error');
+    } else {
+      showToast('Kepala tukang berhasil dihapus', 'success');
+      setShowDeleteModal(false);
+    }
+    setKepalaTukangToDelete(null);
   };
 
   const handleCreate = (e) => {
@@ -46,14 +101,22 @@ export default function KepalaTukangPage() {
     }
 
     setSubmitting(true);
-    const err = update((s) => addKepalaTukang(s, formData));
+    const err = editingKepalaTukang
+      ? update((s) => updateKepalaTukang(s, editingKepalaTukang.id, formData))
+      : update((s) => addKepalaTukang(s, formData));
     setSubmitting(false);
     if (err) {
       showToast(err, 'error');
       return;
     }
     setShowModal(false);
-    showToast('Kepala Tukang berhasil ditambahkan', 'success');
+    showToast(
+      editingKepalaTukang
+        ? 'Data kepala tukang berhasil diperbarui'
+        : 'Kepala Tukang berhasil ditambahkan',
+      'success',
+    );
+    setEditingKepalaTukang(null);
     setFormData({ name: '', phone: '' });
   };
 
@@ -103,9 +166,25 @@ export default function KepalaTukangPage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-6 pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex justify-between">
+              <div className="mt-6 pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex justify-between items-center">
                 <span>Mitra Kontraktor</span>
-                <span className="font-bold text-purple-700">Aktif</span>
+                <div className="flex items-center gap-1">
+                  <span className="font-bold text-purple-700 mr-1">Aktif</span>
+                  <button
+                    onClick={() => openEditModal(kt)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-purple-50 hover:text-purple-600 transition"
+                    title="Edit Kepala Tukang"
+                  >
+                    <Edit className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => confirmDeleteKepalaTukang(kt)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600 transition"
+                    title="Hapus Kepala Tukang"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           ))
@@ -127,7 +206,7 @@ export default function KepalaTukangPage() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
                 <HardHat className="w-5 h-5 text-purple-600" />
-                <span>Tambah Kepala Tukang Baru</span>
+                <span>{editingKepalaTukang ? 'Edit Kepala Tukang' : 'Tambah Kepala Tukang Baru'}</span>
               </h3>
               <button onClick={() => setShowModal(false)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400">
                 <X className="w-5 h-5" />
@@ -164,10 +243,47 @@ export default function KepalaTukangPage() {
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold">Batal</button>
                 <button type="submit" disabled={submitting} className="px-5 py-2 bg-purple-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md">
                   {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Simpan Mandor</span>
+                  <span>{editingKepalaTukang ? 'Simpan Perubahan' : 'Simpan Mandor'}</span>
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Kepala Tukang */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-6 shadow-2xl relative">
+            <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <h3 className="text-lg font-black text-slate-900 text-center mb-2">Hapus Kepala Tukang?</h3>
+            <p className="text-sm text-slate-500 text-center mb-6">
+              Apakah Anda yakin ingin menghapus kepala tukang <strong>{kepalaTukangToDelete?.name}</strong>?
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition"
+                disabled={isDeleting}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={executeDeleteKepalaTukang}
+                disabled={isDeleting}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-bold shadow-md shadow-red-500/20 transition flex items-center justify-center gap-2"
+              >
+                {isDeleting ? (
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Menghapus...</>
+                ) : (
+                  <><Trash2 className="w-4 h-4" /> Ya, Hapus</>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
