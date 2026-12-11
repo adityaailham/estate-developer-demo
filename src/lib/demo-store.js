@@ -1615,6 +1615,18 @@ export function exportRabFromActual(state, houseId, templateName) {
   if (getTemplateByType(state, newHouseType)) {
     return { ok: false, error: 'Template dengan tipe rumah ini sudah ada' };
   }
+  // Guard export kosong (T11): tanpa log pemakaian dan tanpa kontrak,
+  // template hasil export akan kosong, jadi tolak sebelum batas sesi terpakai.
+  const hasActual =
+    state.material_usage_logs.some((l) => l.house_id === num(houseId)) ||
+    state.borongan_contracts.some((c) => c.house_id === num(houseId));
+  if (!hasActual) {
+    return {
+      ok: false,
+      error:
+        'Export RAB belum bisa dilakukan: unit ini belum punya log pemakaian material atau kontrak borongan, jadi template hasil export akan kosong.',
+    };
+  }
   if (!canAdd(state, 'exportedTemplates')) {
     return {
       ok: false,

@@ -115,7 +115,7 @@ export default function PanduanPage() {
             <div className="border-l-4 border-blue-600 pl-4 py-1">
               <h3 className="font-bold text-slate-900 text-sm">C. Logika Cost Freeze (Pembekuan Anggaran)</h3>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed text-justify">
-                Begitu rumah diubah statusnya menjadi Selesai atau Serah Terima, tombol tambah mutasi dan catat pemakaian untuk rumah tersebut tidak lagi ditampilkan. Fitur lihat cost-sheet dan cetak laporan bisa dipakai di semua status, sedangkan export RAB (Jadikan Template RAB) hanya tersedia setelah status unit Selesai atau Serah Terima, karena template dibuat dari total pengeluaran aktual final. Di unit yang belum selesai tombol export tetap ditampilkan dan akan menjelaskan syarat tersebut bila diklik.
+                Begitu rumah diubah statusnya menjadi Selesai atau Serah Terima, tombol tambah mutasi dan catat pemakaian untuk rumah tersebut tidak lagi ditampilkan. Fitur lihat cost-sheet dan cetak laporan bisa dipakai di semua status, sedangkan export RAB (Jadikan Template RAB) hanya tersedia setelah status unit Selesai atau Serah Terima, karena template dibuat dari total pengeluaran aktual final. Di unit yang belum selesai tombol export tetap ditampilkan dan akan menjelaskan syarat tersebut bila diklik. Export juga ditolak bila unit belum punya log pemakaian material atau kontrak borongan, karena template hasil export akan kosong. Pada data contoh, unit A3 dan B1 RAB-nya masih kosong sampai tombol Sync RAB ditekan untuk mengisinya dari template tipe rumah.
               </p>
             </div>
             <div className="border-l-4 border-amber-500 pl-4 py-1">

@@ -45,7 +45,7 @@ export default function HouseCostSheetPage({ params }) {
   const [exporting, setExporting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
-  const [showExportInfoModal, setShowExportInfoModal] = useState(false);
+  const [exportInfo, setExportInfo] = useState(null);
   const [exportTemplateName, setExportTemplateName] = useState('');
   const [expandedCoeffs, setExpandedCoeffs] = useState({});
   const [lockedFeature, setLockedFeature] = useState(null);
@@ -140,6 +140,10 @@ export default function HouseCostSheetPage({ params }) {
   // Tombolnya tetap tampil di status lain dengan modal penjelasan (T9).
   const canExportRab =
     house.status === 'Selesai' || house.status === 'Serah Terima';
+  // Export hanya bermakna bila unit sudah punya aktual (T11).
+  const hasExportActual = usage_logs.length > 0 || labor_contracts.length > 0;
+  const isRabEmpty =
+    target_material_items.length === 0 && target_labor_items.length === 0;
 
   // Determine health badge style
   let healthStyle = 'bg-emerald-100 text-emerald-800 border-emerald-300 shadow-emerald-500/10';
@@ -234,7 +238,21 @@ export default function HouseCostSheetPage({ params }) {
             </>
           )}
           <button
-            onClick={canExportRab ? handleExportClick : () => setShowExportInfoModal(true)}
+            onClick={() => {
+              if (!canExportRab) {
+                setExportInfo({
+                  title: 'Export RAB Belum Tersedia',
+                  message: `Unit Blok ${house.block_number} masih berstatus ${house.status}. Export RAB tersedia setelah status unit Selesai atau Serah Terima, karena template dibuat dari total pengeluaran aktual final. Tombol Cetak Laporan tetap bisa dipakai sekarang.`,
+                });
+              } else if (!hasExportActual) {
+                setExportInfo({
+                  title: 'Export RAB Masih Kosong',
+                  message: `Unit Blok ${house.block_number} belum punya log pemakaian material atau kontrak borongan, jadi template hasil export akan kosong. Catat aktual unit ini terlebih dahulu, atau export dari unit selesai yang sudah punya data aktual.`,
+                });
+              } else {
+                handleExportClick();
+              }
+            }}
             disabled={exporting}
             className={canExportRab
               ? "flex-1 md:flex-none px-4 py-2.5 bg-linear-to-r from-emerald-500 to-teal-600 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 hover:from-emerald-600 hover:to-teal-700 transition flex items-center justify-center gap-1.5"
@@ -259,6 +277,19 @@ export default function HouseCostSheetPage({ params }) {
           </button>
         </div>
       </div>
+
+      {/* Banner RAB Kosong (T11) */}
+      {isRabEmpty && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 print:hidden">
+          <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>RAB unit ini masih kosong.</strong> Tekan tombol{' '}
+            <strong>Sync RAB</strong> di atas untuk mengisi RAB dari template
+            tipe rumah ({house.type}), sehingga target anggaran tampil di
+            ringkasan di bawah.
+          </p>
+        </div>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-fadeIn">
@@ -1130,33 +1161,29 @@ export default function HouseCostSheetPage({ params }) {
 
       </div>
 
-      {/* Modal Penjelasan Export RAB (unit belum selesai, T9) */}
-      {showExportInfoModal && (
+      {/* Modal Penjelasan Export RAB (T9/T11) */}
+      {exportInfo && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn print:hidden">
           <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl relative">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
                 <Save className="w-5 h-5 text-emerald-600" />
-                <span>Export RAB Belum Tersedia</span>
+                <span>{exportInfo.title}</span>
               </h3>
               <button
-                onClick={() => setShowExportInfoModal(false)}
+                onClick={() => setExportInfo(null)}
                 className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
               >
                 <span className="text-xl leading-none">&times;</span>
               </button>
             </div>
             <p className="mt-4 text-sm text-slate-600 leading-relaxed">
-              Unit <strong>Blok {house.block_number}</strong> masih berstatus{' '}
-              <strong>{house.status}</strong>. Export RAB tersedia setelah status
-              unit <strong>Selesai</strong> atau <strong>Serah Terima</strong>,
-              karena template dibuat dari total pengeluaran aktual final.
-              Tombol Cetak Laporan tetap bisa dipakai sekarang.
+              {exportInfo.message}
             </p>
             <div className="pt-4 mt-4 flex items-center justify-end border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setShowExportInfoModal(false)}
+                onClick={() => setExportInfo(null)}
                 className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-500/20 transition"
               >
                 Mengerti
